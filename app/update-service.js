@@ -142,8 +142,10 @@ module.exports = function setup(w, test) {
           auto = true
         }
         if (pending) ready()
-        else if (auto) void check()
-        else report('idle', 'Recherche automatique désactivée.')
+        else if (auto) {
+          report('checking', 'Vérification en cours…')
+          void check()
+        } else report('idle', 'Recherche automatique désactivée.')
       } catch {
         report('error', 'Impossible de conserver ce réglage.')
       }

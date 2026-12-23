@@ -459,3 +459,9 @@ section {
 #update-panel .tools {
   margin-bottom: 0;
 }
+.actions progress {
+  accent-color: #435adb;
+  min-width: 110px;
+  flex: 1;
+  height: 12px;
+}

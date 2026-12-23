@@ -6,6 +6,10 @@ on:
         description: Tag de la version à vérifier
         required: true
         type: string
+      previous:
+        description: Tag de départ pour le test de mise à niveau
+        type: string
+        required: true
       digest:
         description: Empreinte SHA-256 du programme d’installation
         required: true
@@ -17,7 +21,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Télécharger et vérifier le binaire
@@ -25,21 +29,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          PREVIOUS: ${{ inputs.previous }}
           DIGEST: ${{ inputs.digest }}
         run: |
           if ($env:VERSION -notmatch '^v\d+\.\d+\.\d+$') { throw 'Tag incorrect' }
+          if ($env:PREVIOUS -notmatch '^v\d+\.\d+\.\d+$') { throw 'Tag de départ incorrect' }
           gh release download $env:VERSION --pattern Plume-Studio-Windows-x64.exe
           if ($LASTEXITCODE -ne 0) { throw 'Téléchargement impossible' }
           $hash = (Get-FileHash Plume-Studio-Windows-x64.exe -Algorithm SHA256).Hash
           if ($hash -ne $env:DIGEST) { throw 'Empreinte incorrecte' }
           gh release download $env:VERSION --pattern plume-update.json
           if ($LASTEXITCODE -ne 0) { throw 'Manifeste absent' }
-          node -e "const u=require('./app/updates'),f=require('fs');const a=u.parseManifest(f.readFileSync('plume-update.json','utf8'),'1.1.0');if(!a||'v'+a.version!==process.env.VERSION)throw Error('Version');u.verifyFile(a.name,a).then(()=>console.log('Manifeste et paquet vérifiés'))"
+          node -e "const u=require('./app/updates'),f=require('fs');const a=u.parseManifest(f.readFileSync('plume-update.json','utf8'),process.env.PREVIOUS.slice(1));if(!a||'v'+a.version!==process.env.VERSION)throw Error('Version');u.verifyFile(a.name,a).then(()=>console.log('Manifeste et paquet vérifiés'))"
           if ($LASTEXITCODE -ne 0) { throw 'Signature incorrecte' }
-          gh release download v1.1.0 --pattern Plume-Studio-Windows-x64.exe --dir previous
+          gh release download $env:PREVIOUS --pattern Plume-Studio-Windows-x64.exe --pattern plume-update.json --dir previous
           if ($LASTEXITCODE -ne 0) { throw 'Version antérieure indisponible' }
-          $original = (Get-FileHash previous\Plume-Studio-Windows-x64.exe -Algorithm SHA256).Hash
-          if ($original -ne '848d3e53b4aaf2cb101045955770dc7373d4c6437eb29d6c9437f640c3e57452') { throw 'Ancien paquet incorrect' }
+          node -e "const u=require('./app/updates'),f=require('fs');const a=u.parseManifest(f.readFileSync('previous/plume-update.json','utf8'),'0.0.0');if(!a||'v'+a.version!==process.env.PREVIOUS)throw Error('Version de départ');u.verifyFile('previous/'+a.name,a).then(()=>console.log('Version précédente vérifiée'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Paquet précédent incorrect' }
       - name: Vérifier la mise à niveau et lancer Plume Studio
         env:
           VERSION: ${{ inputs.version }}
