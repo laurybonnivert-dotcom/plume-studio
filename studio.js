@@ -12,6 +12,8 @@ import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
 import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
+import { workbench } from './pdf-workbench'
+import { exportPDF } from './pdf-export'
 import { checkPDF } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -71,6 +73,7 @@ const lists = [
       'Capture d’écran|Monitor',
       'Scanner ou photo|Camera',
     ],
+    ['Édition avancée', 'Éditeur PDF avancé|file-pen-line'],
   ],
   [
     [
@@ -144,7 +147,7 @@ window.addEventListener('beforeunload', () => cleanup())
 onkeydown = (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') $('#q').focus()
   if (document.querySelector('dialog[open]')) return
-  if (e.key === 'Escape') home()
+  if (e.key === 'Escape' && !$('.wb')) home()
   if (
     !busy &&
     (e.ctrlKey || e.metaKey) &&
@@ -200,6 +203,7 @@ const params = [
     'Sortie=PDF consultable|TXT',
     'Qualité=Sans perte|Équilibrée|Maximale compression|Haute fidélité',
     'Nom et prénom=;Poste=;Lettre de motivation=~',
+    '',
     '',
     '',
   ],
@@ -268,6 +272,7 @@ function openTool(i, title, ic, resume = false) {
           26: 'Le mode sans perte conserve le texte et les liens. Les autres modes transforment les pages en images JPEG.',
           27: 'Ajoutez votre CV et vos justificatifs PDF après la lettre.',
           28: 'Capture le premier écran après avoir masqué la fenêtre.',
+          30: 'Ouvrez un PDF pour corriger son texte, ajouter des éléments, remplir ou signer le document.',
           29: 'Numérisez avec l’utilitaire du système, puis ajoutez l’image enregistrée.',
         }[i] || ''
       : tab === 1
@@ -457,6 +462,27 @@ function openTool(i, title, ic, resume = false) {
     const f = files[selected]
     if (!f) return
     try {
+      if (!tab && i === 30) {
+        const doc = await read(f)
+        if (seq !== generation) {
+          doc.loadingTask.destroy()
+          return
+        }
+        const dispose = workbench({
+          file: f,
+          doc,
+          stage,
+          objects: saved,
+          read,
+          render,
+          draw,
+        })
+        before = () => {
+          dispose()
+          doc.loadingTask.destroy()
+        }
+        return
+      }
       if (isEditor || isGrid) {
         const doc = await read(f)
         if (seq !== generation) {
@@ -565,7 +591,7 @@ function openTool(i, title, ic, resume = false) {
     pick.addFiles(pick.files)
     pick.value = ''
   }
-  if (!tab && i >= 28) {
+  if (!tab && [28, 29].includes(i)) {
     const add = (name, fn) => {
       const b = el('button', name)
       $('#extra').append(b)
@@ -986,6 +1012,7 @@ function indexes(s, n) {
   })
 }
 async function pdf(i, fs, [a, b, c, t, u], saved = []) {
+  if (i === 30) return exportPDF(fs[0], saved, { read, render, tick })
   const d = await PDF.create(),
     z = new Zip(),
     f = fs[0]

@@ -1,0 +1,352 @@
+body:has(.wb) :is(aside, main > header) {
+  display: none;
+}
+body:has(.wb) main {
+  margin: 0 auto;
+  max-width: 2050px;
+  padding: 0 16px 24px;
+}
+.toolView:has(.wb) .toolTop {
+  margin: 0;
+  height: 60px;
+}
+.toolView:has(.wb) > h1 {
+  position: absolute;
+  top: 21px;
+  left: 142px;
+  font-size: 17px;
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+.toolView:has(.wb) > p {
+  display: none;
+}
+section:has(.wb) {
+  border-radius: 14px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+section:has(.wb) .drop {
+  display: none;
+}
+section:has(.wb) #files {
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+  padding: 4px 16px;
+}
+section:has(.wb) #files div {
+  margin: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+section:has(.wb) #files button {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  font-size: 12px;
+}
+section:has(.wb) #files button:first-child {
+  font-size: 20px;
+  padding: 2px 6px;
+}
+section:has(.wb) #files button:first-child:hover {
+  color: #d84653;
+}
+section:has(.wb) #files button.selected {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+section:has(.wb) :is(.actions, #msg, #out) {
+  margin: 12px 20px;
+}
+section:has(.wb) #view {
+  margin: 0;
+}
+.wb {
+  --focus: #435bdd;
+  --well: #e4e9f2;
+}
+[data-mode='dark'] .wb {
+  --focus: #536ce7;
+  --well: #0f1b2d;
+}
+.wb button,
+.wb input,
+.wb textarea,
+.wb select {
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  padding: 8px;
+  gap: 8px;
+}
+.wb button {
+  justify-content: center;
+  line-height: 1.35;
+}
+.wb button svg {
+  height: 17px;
+  width: 17px;
+  flex-shrink: 0;
+}
+.wb button:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+.wb-bar,
+.wb-group,
+.wb-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wb-bar {
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--border);
+}
+.wb-group {
+  border-left: 1px solid var(--border);
+  margin-left: 10px;
+  padding-left: 12px;
+}
+.wb-bar input {
+  width: 55px;
+  text-align: center;
+  padding: 7px 4px;
+}
+.wb-total {
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+  margin: 0 4px;
+}
+.wb-bar button:not(.primary) {
+  border-color: transparent;
+}
+.wb-bar button:not(.primary):hover:not(:disabled),
+.wb-list button:hover,
+.wb-rail button:hover {
+  background: var(--hover);
+}
+.wb-bar button.primary {
+  margin-left: auto;
+  background: var(--focus);
+  color: #fff;
+  font-weight: bold;
+  padding: 10px 15px;
+}
+.wb-message,
+.wb-alert {
+  padding: 9px 18px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  background: var(--page);
+  border-bottom: 1px solid var(--border);
+}
+.wb-alert {
+  background: #ffefd9;
+  color: #803d0b;
+  font-size: 13px;
+}
+.wb-main {
+  display: grid;
+  grid-template-columns: 154px minmax(0, 1fr) 224px;
+  height: max(430px, calc(100vh - 219px));
+}
+.wb-rail,
+.wb-side,
+.wb-paper {
+  overflow: auto;
+  min-width: 0;
+}
+.wb-rail {
+  padding: 9px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wb-rail button {
+  justify-content: flex-start;
+  border: 1px solid transparent;
+  text-align: left;
+  flex: 0 0 auto;
+  min-height: 36px;
+  font-size: 12px;
+}
+.wb-rail button[aria-pressed='true'],
+.wb-rail button[aria-pressed='true']:hover {
+  background: var(--focus);
+  color: white;
+  font-weight: 700;
+}
+.wb-rail button[data-mode='highlight'],
+.wb-rail button[data-mode='image'],
+.wb-rail button[data-mode='field'],
+.wb-rail button[data-mode='mask'] {
+  margin-top: 7px;
+}
+.wb-rail button[data-mode='mask']:not([aria-pressed='true']) {
+  color: #b8363e;
+}
+[data-mode='dark']
+  .wb-rail
+  button[data-mode='mask']:not([aria-pressed='true']) {
+  color: #ffabb2;
+}
+.wb-paper {
+  background: var(--well);
+  padding: 18px;
+  display: flex;
+  overscroll-behavior: contain;
+}
+.wb-paper canvas {
+  display: block;
+  flex-shrink: 0;
+  margin: auto;
+  touch-action: none;
+  cursor: crosshair;
+  box-shadow:
+    0 5px 16px #13244018,
+    0 1px 3px #13244018;
+}
+.wb:has([data-mode='select'][aria-pressed='true']) .wb-paper canvas {
+  cursor: default;
+}
+.wb:has([data-mode='replace'][aria-pressed='true']) .wb-paper canvas {
+  cursor: text;
+}
+.wb-side {
+  padding: 0 15px 20px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wb-side h3 {
+  margin: 17px 0 14px;
+  font-size: 14px;
+  color: var(--fg);
+}
+.wb-side h3.wb-count {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.wb-props {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  line-height: 1.55;
+}
+.wb-props:not(:has(label)) {
+  display: block;
+}
+.wb-props label {
+  font-size: 12px;
+  margin: 0;
+}
+.wb-props label > * {
+  width: 100%;
+  margin-top: 3px;
+  color: var(--fg);
+}
+.wb-props input[type='color'] {
+  height: 34px;
+  padding: 3px;
+}
+.wb-props label:has(textarea),
+.wb-props label:has([data-prop='text']),
+.wb-props label:has(select) {
+  grid-column: 1/-1;
+}
+.wb-props textarea {
+  height: 67px;
+  resize: vertical;
+  line-height: 1.4;
+}
+.wb-props label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
+}
+.wb-props [type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--focus);
+}
+.wb-edit-actions {
+  margin-top: 12px;
+}
+.wb-edit-actions button {
+  flex: 1;
+  font-size: 12px;
+}
+.wb-list button {
+  display: block;
+  margin-bottom: 4px;
+  text-align: left;
+  width: 100%;
+  font-size: 12px;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wb-list .picked {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.wb-sign {
+  color: var(--fg);
+  background: var(--surface);
+  width: min(580px, 95vw);
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.wb-sign h2 {
+  margin-top: 0;
+}
+.wb-sign::backdrop {
+  background: #0b1936aa;
+}
+.wb-sign canvas {
+  background: white;
+  border: 1px dashed #8290a8;
+  border-radius: 8px;
+  touch-action: none;
+  width: 100%;
+  cursor: crosshair;
+}
+.wb-sign .tools {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+@media (max-width: 980px) {
+  .wb-main {
+    grid-template-columns: 131px minmax(0, 1fr) 191px;
+  }
+  .wb-side {
+    padding: 0 10px 16px;
+  }
+  .wb-rail button {
+    padding: 6px;
+    gap: 5px;
+  }
+  .wb-rail {
+    padding: 7px 4px;
+  }
+}
+@media (max-height: 770px) {
+  .wb-rail button {
+    min-height: 30px;
+    padding: 5px;
+  }
+  .wb-rail {
+    gap: 1px;
+  }
+}
