@@ -1,7 +1,7 @@
 const {app,BrowserWindow,ipcMain,desktopCapturer,session}=require('electron')
 app.whenReady().then(async()=>{
  const test=process.argv.includes('--plume-test')
- const w=new BrowserWindow({width:1250,height:840,minWidth:820,minHeight:610,show:!test,autoHideMenuBar:true,webPreferences:{preload:__dirname+'/bridge.js',sandbox:true}})
+ const w=new BrowserWindow({width:1250,height:840,minWidth:820,minHeight:610,show:!test,autoHideMenuBar:true,webPreferences:{preload:__dirname+'/bridge.js',sandbox:true,backgroundThrottling:!test}})
  w.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  w.webContents.on('will-navigate',e=>e.preventDefault())
  session.defaultSession.setPermissionRequestHandler((wc,p,cb)=>cb(p==='media'))
@@ -14,7 +14,27 @@ app.whenReady().then(async()=>{
  })
  if(test)w.webContents.on('console-message',(e,l,m)=>console.log(m))
  await w.loadFile(__dirname+'/index.html')
- if(test){try{require("fs").writeFileSync("testscreen.png",(await w.webContents.capturePage()).toPNG());await w.webContents.executeJavaScript('selftest()');app.exit(0)}catch(e){console.error(e);app.exit(1)}}
+ if(test){
+ try{
+ const fs=require('fs'),path=require('path'),wc=w.webContents
+ fs.writeFileSync("testscreen.png",(await wc.capturePage()).toPNG())
+ await wc.executeJavaScript('selftest()')
+ const temp=fs.mkdtempSync(path.join(require('os').tmpdir(),'plume-smoke-'))
+ try{
+ const input=path.join(temp,'démo.mp4')
+ require('child_process').execFileSync(path.join(__dirname,process.platform==='win32'?'ffmpeg.exe':'ffmpeg'),['-v','error','-f','lavfi','-i','testsrc=size=320x240:rate=15','-t','1','-pix_fmt','yuv420p',input])
+ wc.debugger.attach()
+ const {root}=await wc.debugger.sendCommand('DOM.getDocument')
+ const {nodeId}=await wc.debugger.sendCommand('DOM.querySelector',{nodeId:root.nodeId,selector:'#pick'})
+ await wc.debugger.sendCommand('DOM.setFileInputFiles',{nodeId,files:[input]})
+ await wc.executeJavaScript('videoCheck()')
+ fs.writeFileSync('media-screen.png',(await wc.capturePage()).toPNG())
+ console.log('PASS Aperçu vidéo dans la fenêtre')
+ }finally{fs.rmSync(temp,{recursive:true,force:true})}
+ app.exit(0)
+ }catch(e){console.error(e);app.exit(1)}
+ }
+
 })
 app.on('window-all-closed',()=>app.quit())
 ipcMain.handle('video',require('./video'))

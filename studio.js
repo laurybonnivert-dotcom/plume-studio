@@ -260,7 +260,7 @@ async function pdf(i,fs,[a,b,c,t,u],saved=[]){
  if(i===26&&a==='Sans perte'){
  const doc=await PDF.load(await f.arrayBuffer(),{updateMetadata:false})
  const data=await doc.save({useObjectStreams:true,updateFieldAppearances:false})
- return [data.length<f.size?data:f,'Plume.pdf']
+ return [data.length<f.size?data:await f.arrayBuffer(),'Plume.pdf']
  }
  if([5,8,9,22,24,25,26].includes(i)){
  const doc=await read(f),rows=[],worker=i===25?await ocr():null
@@ -385,5 +385,26 @@ window.selftest=async()=>{
  if((await PDF.load(form)).getForm().getFields().length!==2)throw Error('Champs manquants')
  const [compressed]=await pdf(26,[f],['Équilibrée'])
  if((await PDF.load(compressed)).getPageCount()!==3)throw Error('Compression incorrecte')
+ const waitUntil=async(fn,label)=>{
+ for(let n=0;n<150;n++){if(fn())return;await new Promise(r=>setTimeout(r,100))}
+ throw Error(label+' '+($('#msg')?.textContent||''))
+ }
+ home(1);openTool(7,'Noir et blanc');$('#pick').addFiles([im])
+ await waitUntil(()=>document.querySelectorAll('.proof img').length===2,'Aperçu image absent')
+ home(0);openTool(0,'Organiser les pages');$('#pick').addFiles([f])
+ await waitUntil(()=>document.querySelectorAll('.sheets img[src]').length===3,'Vignettes absentes')
+ $('.sheets button[title^="Avancer"]').click()
+ if($('#options input').value!=='2, 1, 3')throw Error('Déplacement incorrect')
+ await $('#run').onclick()
+ if(!$('#out a')||!$('#out canvas'))throw Error('Aperçu du résultat absent')
+ home(0);openTool(2,'Diviser');$('#pick').addFiles([f]);await $('#run').onclick()
+ if(!$('#view select')||$('#view select').options.length!==3)throw Error('Aperçu ZIP absent')
+ home(2);openTool(13,'Noir et blanc')
+ window.videoCheck=async()=>{
+ $('.actions button').click()
+ await waitUntil(()=>!busy,'Encodage trop long')
+ await waitUntil(()=>document.querySelectorAll('.proof video').length===2&&[...document.querySelectorAll('.proof video')].at(-1).readyState>=2,'Aperçu vidéo illisible')
+ return true
+ }
  console.log('FIN '+errors);if(errors)throw Error('Tests en échec')
 }
