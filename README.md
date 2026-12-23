@@ -1,4 +1,4 @@
-# Plume Studio 1.2.1
+# Plume Studio 1.3.0
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -15,15 +15,30 @@ Cette version ne possède pas de certificat de distribution. Le système peut bl
 
 ## Mises à jour depuis GitHub
 
-Si vous avez la version 1.0 ou 1.1, installez la version 1.2 une fois. À partir de la 1.2, l’application recherche les mises à jour cinq secondes après son lancement puis toutes les six heures. Les versions en prépublication sont exclues. Le traitement des documents fonctionne hors ligne. La vérification contacte GitHub sans envoyer vos documents.
+Si vous avez la version 1.0 ou 1.1, installez la dernière version une fois. À partir de la 1.2, l’application recherche les mises à jour cinq secondes après son lancement puis toutes les six heures. Les versions en prépublication sont exclues. Le traitement des documents fonctionne hors ligne. La vérification contacte GitHub sans envoyer vos documents.
 
 Le bouton **Mises à jour** permet de désactiver la recherche automatique, de vérifier immédiatement ou de demander un redémarrage. En mode automatique, une version téléchargée et vérifiée s’installe à la fermeture. En mode manuel, le bouton **Vérifier maintenant** télécharge aussi la nouvelle version, mais l’installation attend votre accord. Si le téléchargement est interrompu, relancez une vérification.
 
 Sur Mac, le remplacement du paquet est atomique si les permissions et le volume le permettent. Sinon, l’application propose d’ouvrir l’installateur macOS. Sur Windows, l’installateur attend la fermeture du processus avant de mettre à jour l’installation de l’utilisateur.
 
+## Votre espace de travail
+
+Recherchez dans les 57 outils avec **⌘ K** ou **Ctrl K**, cliquez sur l’étoile pour enregistrer un favori et utilisez le sélecteur en haut à droite pour choisir le thème. **Récents** conserve les huit derniers outils ouverts.
+
+![Écran d’accueil en mode sombre](apercu-sombre.png)
+
+### Brouillons et confidentialité
+
+Chaque outil conserve un brouillon. Les paramètres, les textes saisis, les emplacements des fichiers et leur ordre sont enregistrés localement dans le profil de l’application, en clair, dans le dossier `drafts-v1`. Les documents source ne sont pas copiés. Le résultat exporté est à enregistrer séparément.
+
+- Rouvrez l’outil ou sélectionnez **Brouillons** pour reprendre un travail. Si un original a changé de taille ou de date ou a été déplacé, rouvrez le fichier pour repartir sur une nouvelle sélection.
+- La corbeille dans **Brouillons** permet de supprimer un brouillon sans modifier les fichiers d’origine.
+- Pour une session sans enregistrement persistant, décochez **Conserver les prochains changements après fermeture** avant de commencer. Les brouillons existants restent sur le disque jusqu’à leur suppression.
+- Une capture ou une photo prise directement dans Plume reste en mémoire pendant la session. Enregistrez le PDF avant de quitter.
+
 ## Utilisation
 
-Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les paramètres. Pour les PDF, cliquez sur **Aperçu du résultat** puis sur **Enregistrer**. Cliquez sur une page pour l’agrandir. Les vignettes de l’outil Organiser permettent de déplacer, dupliquer et retirer des pages.
+Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les paramètres. Pour les PDF, cliquez sur **Aperçu du résultat** puis sur **Enregistrer**. Cliquez sur une page pour l’agrandir. Les vignettes de l’outil Organiser permettent de déplacer, dupliquer et retirer des pages. Utilisez Ctrl Z ou ⌘ Z pour annuler et Ctrl Y ou ⌘ Maj Z pour rétablir les modifications de l’ordre des pages.
 
 Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
 
@@ -64,6 +79,6 @@ Les mentions des dépendances sont dans app/NOTICE.txt. FFmpeg est exécuté com
 1. Synchronisez la version X.Y.Z dans les deux package.json, package-lock.json, build.sh et setup.nsi. Mettez à jour le journal puis compilez avec `npm run build`.
 2. Depuis la machine de publication de confiance, lancez `npm run sign-release`. Le script utilise la clé privée Ed25519 locale ou le chemin fourni par la variable `PLUME_SIGNING_KEY_FILE`. Gardez une sauvegarde privée chiffrée hors du dépôt. Une clé différente ne sera pas reconnue par les installations existantes.
 3. Créez le tag annoté vX.Y.Z sur le commit fusionné. Joignez à la préversion les deux installateurs, `SHA256SUMS.txt` et le manifeste signé `plume-update.json`. Conservez leurs noms. Toute recompilation exige une nouvelle signature.
-4. Exécutez le workflow Windows avec le tag et le SHA-256 du fichier EXE. Après validation, marquez la version comme stable et la plus récente. Vérifiez le flux et les deux téléchargements avec `node update-test.cjs --online`.
+4. Exécutez le workflow Windows avec les tags cible et précédent et le SHA-256 du fichier EXE. Après validation, marquez la version comme stable et la plus récente. Vérifiez le flux et les deux téléchargements avec `node update-test.cjs --online`.
 
 Pour une distribution indépendante, remplacez l’adresse du dépôt dans app/updates.js et les scripts de publication, puis initialisez votre propre paire avec `node publish-update.cjs --init` dans une copie sans la clé publique d’origine. Seule la clé publique doit être incluse dans l’application.
