@@ -1,4 +1,4 @@
-# Plume Studio 1.2
+# Plume Studio 1.2.1
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -54,7 +54,7 @@ Le script télécharge Electron et FFmpeg, vérifie leurs empreintes, regroupe l
 
 ## Développement
 
-Créez une branche courte à partir de main avec un préfixe feat/, fix/ ou ci/. Regroupez les changements par fonction dans des commits distincts. Ouvrez une demande de fusion après les tests. Préparez la distribution sur release/X.Y.Z, mettez à jour le journal des changements et associez le tag annoté vX.Y.Z au commit fusionné. Le workflow Windows vérifie l’installateur publié en préversion avant sa promotion.
+Créez une branche courte à partir de main avec un préfixe feat/, fix/ ou ci/. Regroupez les changements par fonction dans des commits distincts. Ouvrez une demande de fusion après les tests. Préparez la distribution sur release/X.Y.Z, mettez à jour le journal des changements et associez le tag annoté vX.Y.Z au commit fusionné. Le workflow Windows utilise le tag de départ, le tag cible et le SHA-256 du nouvel installateur. Il vérifie l’installateur publié en préversion avant sa promotion.
 
 Les mentions des dépendances sont dans app/NOTICE.txt. FFmpeg est exécuté comme programme séparé.
 

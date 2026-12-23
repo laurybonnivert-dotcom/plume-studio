@@ -1,4 +1,4 @@
-Plume Studio 1.2
+Plume Studio 1.2.1
 FFmpeg 6.0 (GPL) distribué séparément comme exécutable sans modification.
 https://ffmpeg.org/ | https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0
 Code source de FFmpeg : https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz
