@@ -26,3 +26,6 @@ app/*
 !/.github/
 !/editor.js
 !/preview.js
+
+!/comparaison.png
+!/CHANGELOG.md
