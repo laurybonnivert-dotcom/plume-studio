@@ -4,24 +4,37 @@ function button(label, fn) {
   b.onclick = fn
   return b
 }
-export async function arrange(doc, view, field, render, parse) {
+export async function arrange(
+  doc,
+  view,
+  field,
+  render,
+  parse,
+  restore = false,
+) {
   const grid = document.createElement('div'),
     menu = document.createElement('div')
   grid.className = 'sheets'
   menu.className = 'tools'
   const all = Array.from({ length: doc.numPages }, (_, i) => i),
     undo = [],
+    redo = [],
     thumbs = new Map()
   let order = all,
     drag
   function refresh(next, record = true) {
     if (!next.length) return
     if (record) {
+      redo.length = 0
       undo.push(order)
       if (undo.length > 60) undo.shift()
     }
+    const changed = order !== next
     order = next
+    back.disabled = !undo.length
+    forward.disabled = !redo.length
     field.value = next.map((n) => n + 1).join(', ')
+    if (changed) view.dispatchEvent(new Event('draft-change'))
     grid.replaceChildren()
     const move = (j, k) => {
       if (j === k || k < 0 || k >= order.length) return
@@ -72,14 +85,33 @@ export async function arrange(doc, view, field, render, parse) {
       grid.append(tile)
     })
   }
+  const back = button('Annuler', () => {
+    if (undo.length) {
+      redo.push(order)
+      refresh(undo.pop(), false)
+    }
+  })
+  const forward = button('Rétablir', () => {
+    if (redo.length) {
+      undo.push(order)
+      refresh(redo.pop(), false)
+    }
+  })
+  back.id = 'page-undo'
+  forward.id = 'page-redo'
   menu.append(
-    button('Annuler le déplacement ou la modification', () => {
-      if (undo.length) refresh(undo.pop(), false)
-    }),
-    button('Rétablir l’ordre initial', () => refresh(all)),
+    back,
+    forward,
+    button('Ordre initial', () => refresh(all)),
   )
   view.append(menu, grid)
-  refresh(all, false)
+  if (restore) {
+    try {
+      refresh(parse(field.value, doc.numPages), false)
+    } catch {
+      refresh(all, false)
+    }
+  } else refresh(all, false)
   field.onchange = () => {
     try {
       refresh(parse(field.value, doc.numPages))
@@ -163,6 +195,7 @@ export function edit(doc, view, fields, render, saved, type, notify) {
           Math.min(100, (100 * (e.clientY - r.top)) / r.height),
         ).toFixed(1)
         paint()
+        view.dispatchEvent(new Event('draft-change'))
       }
       c.onpointerdown = (e) => {
         c.setPointerCapture(e.pointerId)
@@ -183,12 +216,14 @@ export function edit(doc, view, fields, render, saved, type, notify) {
       if (!text.value.trim()) return
       saved.push(values())
       text.value = ''
+      view.dispatchEvent(new Event('draft-change'))
       paint()
       text.focus()
     }),
     button('Reprendre le dernier', () => {
       if (!saved.length) return
       saved.pop().forEach((v, i) => (fields[i].value = v))
+      view.dispatchEvent(new Event('draft-change'))
       load()
     }),
     count,

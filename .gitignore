@@ -36,3 +36,7 @@ app/*
 !/publish-update.cjs
 !/swap.c
 !/update-test.cjs
+!/drafts.js
+!/app/drafts.js
+!/workspace.js
+!/app/workspace.css

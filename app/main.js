@@ -5,6 +5,13 @@ const {
   desktopCapturer,
   session,
 } = require('electron')
+const testing = process.argv.includes('--plume-test')
+const testProfile = testing
+  ? require('fs').mkdtempSync(
+      require('path').join(require('os').tmpdir(), 'plume-profile-'),
+    )
+  : null
+if (testing) app.setPath('userData', testProfile)
 if (
   app.isPackaged &&
   !process.argv.includes('--plume-test') &&
@@ -26,6 +33,7 @@ app.whenReady().then(async () => {
       backgroundThrottling: !test,
     },
   })
+  require('./drafts').setup(w)
   require('./update-service')(w, test)
   app.on('second-instance', () => {
     if (!w.isDestroyed()) {
@@ -75,7 +83,15 @@ app.whenReady().then(async () => {
       const fs = require('fs'),
         path = require('path'),
         wc = w.webContents
-      fs.writeFileSync('testscreen.png', (await wc.capturePage()).toPNG())
+      for (const mode of ['light', 'dark']) {
+        await wc.executeJavaScript(
+          `(async()=>{await document.fonts.ready;const select=document.querySelector('#theme');select.value='${mode}';select.dispatchEvent(new Event('change'));await new Promise(r=>setTimeout(r,240))})()`,
+        )
+        fs.writeFileSync(
+          mode === 'light' ? 'testscreen.png' : 'dark-screen.png',
+          (await wc.capturePage()).toPNG(),
+        )
+      }
       await wc.executeJavaScript(`(async()=>{
       document.getElementById('updates').click()
       const s=await nativePDF.update('state')
@@ -120,6 +136,82 @@ app.whenReady().then(async () => {
         await wc.executeJavaScript('videoCheck()')
         fs.writeFileSync('media-screen.png', (await wc.capturePage()).toPNG())
         console.log('PASS Aperçu vidéo dans la fenêtre')
+        const waitInPage = async (expr) =>
+          wc.executeJavaScript(`(async()=>{
+          for(let i=0;i<130;i++){if(${expr})return true;await new Promise(r=>setTimeout(r,90))}
+          throw Error('Restauration : '+document.body.innerText.slice(-450))
+        })()`)
+        const run = (js) => wc.executeJavaScript(js)
+        await run(
+          "document.querySelector('#back').click();document.querySelector('nav button').click()",
+        )
+        await run(`document.querySelector('[data-tool="1-2"] + .star').click()
+        document.querySelector('#theme').value='dark';document.querySelector('#theme').dispatchEvent(new Event('change'))
+        document.querySelector('#q').value='redimensionner';document.querySelector('#q').dispatchEvent(new Event('input'))
+        if(document.querySelectorAll('.card').length!==2)throw Error('Recherche globale')
+        document.querySelector('[data-tool="1-2"]').click()`)
+        const png = path.join(temp, 'image été.png')
+        fs.copyFileSync('testscreen.png', png)
+        const choose = async (input) => {
+          const { root } = await wc.debugger.sendCommand('DOM.getDocument')
+          const { nodeId } = await wc.debugger.sendCommand(
+            'DOM.querySelector',
+            { nodeId: root.nodeId, selector: '#pick' },
+          )
+          await wc.debugger.sendCommand('DOM.setFileInputFiles', {
+            nodeId,
+            files: [input],
+          })
+        }
+        await choose(png)
+        await run(`document.querySelector('#options input').value='444';document.querySelector('#options input').dispatchEvent(new Event('input',{bubbles:true}))
+        document.querySelector('#back').click()`)
+        await run(
+          `document.querySelector('nav button').click();document.querySelector('[data-tool="0-0"]').click()`,
+        )
+        const pdfFile = path.join(temp, 'mon fichier.pdf')
+        fs.writeFileSync(
+          pdfFile,
+          await wc.printToPDF({ pageSize: { width: 3, height: 3 } }),
+        )
+        await choose(pdfFile)
+        await waitInPage("document.querySelector('.sheets img[src]')")
+        await run(`document.querySelector('.sheets button[title^="Dupliquer"]').click()
+        document.querySelector('#back').click()`)
+        await wc.loadFile(__dirname + '/index.html')
+        await waitInPage(
+          "document.querySelector('.card .star[aria-pressed=true]')&&document.documentElement.dataset.mode==='dark'",
+        )
+        await run(`document.querySelector('[data-tool="1-2"]').click()`)
+        await waitInPage(
+          "document.querySelector('#options input')?.value==='444'&&document.querySelector('.proof img')?.naturalWidth>0",
+        )
+        await run("document.querySelector('#run').click()")
+        await waitInPage(
+          "document.querySelector('#out a')&&document.querySelectorAll('.proof img')[1]?.naturalWidth===444",
+        )
+        await run(
+          `document.querySelector('#back').click();document.querySelector('[data-tool="0-0"]').click()`,
+        )
+        await waitInPage(
+          "document.querySelector('#options input')?.value.startsWith('1, 1')&&document.querySelector('.sheets img[src]')",
+        )
+        await run(
+          `document.querySelector('#back').click();document.querySelector('[data-tool="2-13"]').click()`,
+        )
+        await waitInPage("document.querySelector('video')?.readyState>=2")
+        await run("document.querySelector('.actions button').click()")
+        await waitInPage("document.querySelectorAll('video')[1]?.readyState>=2")
+        fs.unlinkSync(png)
+        await run(
+          `document.querySelector('#back').click();document.querySelector('[data-tool="1-2"]').click()`,
+        )
+        await waitInPage(
+          "document.querySelector('#draft-status')?.textContent.includes('indisponible')",
+        )
+        console.log(
+          'PASS thème, favoris, recherche et restauration PDF, image, vidéo, original déplacé',
+        )
       } finally {
         fs.rmSync(temp, { recursive: true, force: true })
       }
@@ -131,7 +223,9 @@ app.whenReady().then(async () => {
   }
 })
 app.on('window-all-closed', () => app.quit())
-ipcMain.handle('video', require('./video'))
+ipcMain.handle('video', (e, files, ...args) =>
+  require('./video')(e, files.map(require('./drafts').actual), ...args),
+)
 ipcMain.handle('word-print', async (_, html) => {
   const w = new BrowserWindow({
     show: false,

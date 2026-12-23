@@ -4,7 +4,7 @@ const make = (tag, text = '') =>
   Object.assign(document.createElement(tag), { textContent: text })
 export function picture(host, source, tag = 'img') {
   const m = make(tag),
-    url = URL.createObjectURL(source)
+    url = source.videoRef ? source.url : URL.createObjectURL(source)
   m.controls = true
   m.src = url
   m.alt = 'Aperçu'
@@ -15,7 +15,7 @@ export function picture(host, source, tag = 'img') {
   host.replaceChildren(m)
   return () => {
     if (tag !== 'img') m.pause()
-    URL.revokeObjectURL(url)
+    if (!source.videoRef) URL.revokeObjectURL(url)
   }
 }
 export async function inspect(host, source, name, read, render) {
