@@ -4,7 +4,8 @@
   "description": "",
   "scripts": {
     "test": "bash test.sh && node video-test.cjs",
-    "build": "bash build.sh"
+    "build": "bash build.sh",
+    "format": "prettier --write studio.js editor.js preview.js word.js video-test.cjs app/main.js app/bridge.js app/video.js app/style.css"
   },
   "keywords": [],
   "author": "",
@@ -23,5 +24,12 @@
     "pdfjs-dist": "^5.4.624",
     "sharp": "^0.35.6",
     "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "semi": false
   }
 }
