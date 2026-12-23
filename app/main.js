@@ -18,3 +18,14 @@ app.whenReady().then(async()=>{
 })
 app.on('window-all-closed',()=>app.quit())
 ipcMain.handle('video',require('./video'))
+ipcMain.handle('word-print',async(_,html)=>{
+ const w=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ w.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+ w.webContents.on('will-navigate',e=>e.preventDefault())
+ try{
+  await w.loadFile(__dirname+'/print.html')
+  await w.webContents.executeJavaScript('document.body.innerHTML='+JSON.stringify(html)+';Promise.all([...document.images].map(i=>i.decode().catch(()=>null))).then(()=>true)')
+  return await w.webContents.printToPDF({preferCSSPageSize:true,printBackground:true})
+ }finally{w.destroy()}
+})
+ipcMain.handle('cancel-video',()=>require('./video').cancel())
