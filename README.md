@@ -1,4 +1,4 @@
-# Plume Studio 1.3.0
+# Plume Studio 1.4.0
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -23,18 +23,32 @@ Sur Mac, le remplacement du paquet est atomique si les permissions et le volume 
 
 ## Votre espace de travail
 
-Recherchez dans les 57 outils avec **⌘ K** ou **Ctrl K**, cliquez sur l’étoile pour enregistrer un favori et utilisez le sélecteur en haut à droite pour choisir le thème. **Récents** conserve les huit derniers outils ouverts.
+Recherchez dans les 58 outils avec **⌘ K** ou **Ctrl K**, cliquez sur l’étoile pour enregistrer un favori et utilisez le sélecteur en haut à droite pour choisir le thème. **Récents** conserve les huit derniers outils ouverts.
 
 ![Écran d’accueil en mode sombre](apercu-sombre.png)
 
 ### Brouillons et confidentialité
 
-Chaque outil conserve un brouillon. Les paramètres, les textes saisis, les emplacements des fichiers et leur ordre sont enregistrés localement dans le profil de l’application, en clair, dans le dossier `drafts-v1`. Les documents source ne sont pas copiés. Le résultat exporté est à enregistrer séparément.
+Chaque outil conserve un brouillon. Les paramètres, les textes saisis, les emplacements des fichiers et leur ordre sont enregistrés localement dans le profil de l’application, en clair, dans le dossier `drafts-v1`. Le brouillon contient aussi les images ajoutées, les signatures dessinées et le texte des blocs corrigés, y compris leur valeur d’origine. Le fichier source reste à son emplacement. Le résultat exporté est à enregistrer séparément.
 
 - Rouvrez l’outil ou sélectionnez **Brouillons** pour reprendre un travail. Si un original a changé de taille ou de date ou a été déplacé, rouvrez le fichier pour repartir sur une nouvelle sélection.
 - La corbeille dans **Brouillons** permet de supprimer un brouillon sans modifier les fichiers d’origine.
 - Pour une session sans enregistrement persistant, décochez **Conserver les prochains changements après fermeture** avant de commencer. Les brouillons existants restent sur le disque jusqu’à leur suppression.
 - Une capture ou une photo prise directement dans Plume reste en mémoire pendant la session. Enregistrez le PDF avant de quitter.
+
+## Éditeur PDF avancé
+
+![Correction du budget, surlignage et signature dans l’éditeur PDF](editeur.png)
+
+1. Ouvrez **Éditeur PDF avancé** depuis l’accueil ou l’onglet **PDF**, puis déposez un fichier.
+2. Choisissez **Corriger**, cliquez dans un cadre bleu et saisissez le remplacement dans **Propriétés**. Seuls les blocs horizontaux détectés sont accessibles. Les polices latines standard peuvent différer de l’original. Si le texte dépasse, réduisez sa taille ou ajoutez un saut de ligne. Pour un scan, utilisez d’abord l’outil OCR afin d’en extraire le texte.
+3. Ajoutez du texte, une image, une annotation dessinée ou une signature manuscrite. La signature est un dessin sans certificat numérique. Pour créer un formulaire, donnez un nom unique à chaque champ ou case à cocher.
+4. Cliquez sur un ajout pour le déplacer et tirez la poignée en bas à droite pour le redimensionner. Utilisez les flèches du clavier pour le positionner précisément. Avec le focus sur la page, utilisez **⌘/Ctrl Z** pour annuler, **⌘/Ctrl Maj Z** pour rétablir et **⌘/Ctrl D** pour dupliquer.
+5. Cliquez sur **Aperçu et export**, vérifiez les pages puis cliquez sur **Enregistrer** pour créer une copie.
+
+**Masquage.** Pour cacher une information dans la copie exportée, choisissez **Masquer** et couvrez entièrement la zone. La présence d’un masque convertit toutes les pages en images, sans texte sélectionnable, liens, pièces jointes ni champs interactifs. Vérifiez le fichier obtenu avant de le partager. L’original et le brouillon contiennent toujours les données initiales. Une correction de texte ou un rectangle ordinaire ne garantit aucune confidentialité.
+
+Si la mention **Brouillon en mémoire pour cette session** apparaît, les changements ne seront pas restaurés après fermeture. Cela peut arriver avec des images volumineuses. Enregistrez le PDF avant de quitter.
 
 ## Utilisation
 
@@ -48,15 +62,15 @@ Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis
 
 [Voir les changements par version](CHANGELOG.md)
 
-- **PDF** — 30 outils dont fusion, tri, extraction, rotation, annotations, champs, signets, conversion, compression et OCR.
+- **PDF** — 31 outils dont édition avancée, fusion, tri, extraction, rotation, annotations, champs, signets, conversion, compression et OCR.
 - **Images** — 13 outils dont conversion par lot, recadrage centré, filtres, filigrane, assemblage, PDF et OCR.
 - **Vidéos** — 14 outils dont découpe, assemblage, vitesse, compression, GIF et extraction audio.
 
 ## Limites
 
-L’édition PDF ajoute des éléments et conserve le texte d’origine. La conversion Word peut modifier les polices, les tableaux complexes et la pagination. Les scans nécessitent l’OCR. L’aperçu des fichiers Word affiche le texte. Les pièces jointes de type inconnu et certains codecs ne sont pas prévisualisables.
+La conversion Word peut modifier les polices, les tableaux complexes et la pagination. Les scans nécessitent l’OCR. L’aperçu des fichiers Word affiche le texte. Les pièces jointes de type inconnu et certains codecs ne sont pas prévisualisables.
 
-La compression PDF sans perte réorganise le fichier et conserve l’original si le résultat est plus volumineux. Les autres modes transforment les pages en images. Les champs sont de type texte. Les signets sont remplacés par une liste simple. Vérifiez le contenu après OCR et détection de pages blanches. Le scanner passe par l’utilitaire du système puis l’import d’une image. L’inversion vidéo est réservée aux clips courts.
+La compression PDF sans perte réorganise le fichier et conserve l’original si le résultat est plus volumineux. Les autres modes transforment les pages en images. Les signets sont remplacés par une liste simple. Vérifiez le contenu après OCR et détection de pages blanches. Le scanner passe par l’utilitaire du système puis l’import d’une image. L’inversion vidéo est réservée aux clips courts.
 
 ## Compilation
 

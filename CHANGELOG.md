@@ -1,5 +1,17 @@
 # Historique
 
+## 1.4.0
+
+Ouvrez **Éditeur PDF avancé** depuis l’accueil ou l’onglet **PDF**.
+
+- Cliquez sur **Corriger** pour modifier un bloc de texte horizontal détecté. Ajustez la police, la couleur, le style et la taille. La correction utilise des polices latines standard et peut changer la mise en page. Les scans nécessitent l’OCR.
+- Surlignez, dessinez, ajoutez des flèches, des cadres, du texte, des images ou une signature manuscrite. Créez des champs de texte et des cases à cocher interactives.
+- Déplacez et redimensionnez les ajouts, annulez ou rétablissez vos gestes et vérifiez le résultat avant l’export.
+
+**Masquer** convertit toutes les pages du PDF exporté en images. Le résultat perd le texte sélectionnable, les liens, les pièces jointes et les champs interactifs. L’original et le brouillon local restent accessibles. Les images et signatures dessinées sont conservées en clair avec le brouillon si la sauvegarde est active.
+
+Mise à jour automatique depuis Plume Studio 1.2 ou ultérieur. Installateurs Mac Apple Silicon et Windows x64 sans certificat de distribution Apple ou Microsoft.
+
 ## 1.3.0
 
 - Nouvel accueil avec accès rapide aux trois ateliers, recherche parmi 57 outils et historique des outils récents.
