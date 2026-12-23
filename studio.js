@@ -12,6 +12,8 @@ import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
 import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
+import { workspace } from './workspace'
+import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
 let cleanup = () => {}
 nativePDF.progress((message) => {
   if ($('#msg') && busy) msg(message)
@@ -113,83 +115,47 @@ const lists = [
     ],
   ],
 ]
-const names = ['PDF', 'Images', 'Vidéos'],
-  colors = [
-    ['#ececff', '#5554ce'],
-    ['#dcf6ef', '#087c68'],
-    ['#ffebdc', '#b34d23'],
-  ]
+const names = ['PDF', 'Images', 'Vidéos']
 let tab = 0,
   files = [],
   url,
-  media,
   stream,
   busy = false
-const clean = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-function home(t = tab) {
-  if (busy) return
+function leave() {
+  if (busy) return false
   cleanup()
   cleanup = () => {}
   window.scrollTo(0, 0)
   stream?.getTracks().forEach((x) => x.stop())
   files = []
-  tab = t
   URL.revokeObjectURL(url)
-  $('nav').innerHTML = names
-    .map(
-      (n, i) =>
-        '<button class="' +
-        (i === t ? 'active' : '') +
-        '">' +
-        icon(['file-text', 'images', 'clapperboard'][i]) +
-        n +
-        '</button>',
-    )
-    .join('')
-  document.querySelectorAll('nav button').forEach(
-    (b, i) =>
-      (b.onclick = () => {
-        $('#q').value = ''
-        home(i)
-      }),
-  )
-  const a = $('article')
-  a.innerHTML =
-    '<h1>Atelier ' +
-    names[t] +
-    '</h1><p>Choisissez un outil pour commencer.</p>'
-  let k = 0
-  lists[t].forEach(([name, ...items], j) => {
-    const g = el('div', '')
-    g.className = 'grid'
-    g.style =
-      '--bg:' + colors[(t + j) % 3][0] + ';--ink:' + colors[(t + j) % 3][1]
-    items.forEach((item) => {
-      const [label, ic] = item.split('|'),
-        id = k++
-      if (!clean(label).includes(clean($('#q').value))) return
-      const b = el('button', label)
-      b.insertAdjacentHTML('afterbegin', icon(ic))
-      b.onclick = () => openTool(id, label, ic)
-      g.append(b)
-    })
-    if (g.children.length) a.append(el('h2', name), g)
-  })
-  if (!a.querySelector('.grid'))
-    a.append(el('p', 'Aucun résultat dans cet onglet.'))
-  draw()
+  return true
 }
-$('#q').oninput = () => {
-  if ($('#pick') && files.length) {
-    $('#q').value = ''
-    msg('Revenez à la liste des outils avant de lancer une recherche.')
-    return
-  }
-  home()
+const dashboard = workspace(lists, names, draw, leave, (tool) => {
+  tab = tool.t
+  openTool(tool.id, tool.label, tool.icon, true)
+})
+function home(t) {
+  if (typeof t === 'number') tab = t
+  dashboard.show(t)
 }
+window.addEventListener('beforeunload', () => cleanup())
 onkeydown = (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') $('#q').focus()
+  if (document.querySelector('dialog[open]')) return
   if (e.key === 'Escape') home()
+  if (
+    !busy &&
+    (e.ctrlKey || e.metaKey) &&
+    !e.target.matches('input,textarea,select') &&
+    $('#page-undo')
+  ) {
+    const key = e.key.toLowerCase()
+    if (key === 'z' || key === 'y') {
+      e.preventDefault()
+      $(key === 'y' || e.shiftKey ? '#page-redo' : '#page-undo').click()
+    }
+  }
 }
 ondragover = (e) => e.preventDefault()
 ondrop = (e) => {
@@ -271,9 +237,11 @@ const params = [
 const msg = (s) => {
   if ($('#msg')) $('#msg').textContent = s
 }
-function openTool(i, title, ic) {
+function openTool(i, title, ic, resume = false) {
   if (busy) return
-  home()
+  if (!resume) leave()
+  const draftKey = tab + '-' + i
+  $('article').className = 'toolView'
   const multi = tab === 0 ? [1, 15, 23, 27].includes(i) : tab === 1 || i === 1
   const accept =
     tab === 2
@@ -323,6 +291,18 @@ function openTool(i, title, ic) {
     (multi ? 'des fichiers' : 'un fichier') +
     '</button><div id=files></div><div id=options></div><div id=view></div><button id=run class=primary>Créer le résultat →</button><p id=msg role=status></p><div id=out></div></section>'
   $('#back').onclick = () => home()
+  $('#back').textContent = '← Retour'
+  const saveLabel = el(
+    'small',
+    localStorage.getItem('plume.persist') === 'off'
+      ? 'Session uniquement'
+      : 'Sauvegarde locale automatique',
+  )
+  saveLabel.id = 'draft-status'
+  const top = el('div', '')
+  top.className = 'toolTop'
+  $('#back').before(top)
+  top.append($('#back'), saveLabel)
   draw()
   const inputs = (params[tab][i] || '')
     .split(';')
@@ -381,7 +361,36 @@ function openTool(i, title, ic) {
     version = 0,
     timer,
     selected = 0
+  let dirty = false,
+    saveTimer,
+    restoring = false
+  const flush = () => {
+    clearTimeout(saveTimer)
+    if (!dirty || restoring || !pick.isConnected) return
+    try {
+      const ok = storeDraft(draftKey, files, inputs, saved, selected)
+      saveLabel.textContent = ok
+        ? '✓ Brouillon enregistré sur cet appareil'
+        : 'Brouillon en mémoire pour cette session'
+      dirty = false
+    } catch {
+      saveLabel.textContent = 'Sauvegarde indisponible'
+    }
+  }
+  function change() {
+    if (restoring || !pick.isConnected) return
+    dirty = true
+    saveLabel.textContent = 'Enregistrement…'
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(flush, 350)
+  }
+  $('#options').addEventListener('input', change)
+  stage.addEventListener('draft-change', () => {
+    resetOutput()
+    change()
+  })
   cleanup = () => {
+    flush()
     generation++
     version++
     clearTimeout(timer)
@@ -397,12 +406,15 @@ function openTool(i, title, ic) {
     edited.replaceChildren()
     edited.hidden = true
   }
-  async function display() {
+  async function display(restore = false) {
     const seq = ++generation
     before()
     before = () => {}
     resetOutput()
-    saved.length = 0
+    if (!restore) {
+      saved.length = 0
+      change()
+    }
     $('#files').replaceChildren()
     stage.replaceChildren()
     msg('')
@@ -451,7 +463,8 @@ function openTool(i, title, ic) {
           return
         }
         before = () => doc.loadingTask?.destroy()
-        if (isGrid) await arrange(doc, stage, inputs[0], render, indexes)
+        if (isGrid)
+          await arrange(doc, stage, inputs[0], render, indexes, restore)
         else edit(doc, stage, inputs, render, saved, i, msg)
         return
       }
@@ -467,6 +480,7 @@ function openTool(i, title, ic) {
             at = el('button', 'Démarrer à cette position')
           at.onclick = () => {
             inputs[0].value = player.currentTime.toFixed(2)
+            change()
             resetOutput()
           }
           original.append(at)
@@ -587,6 +601,36 @@ function openTool(i, title, ic) {
         })
       })
     }
+  }
+  if (resume && hasDraft(draftKey)) {
+    restoring = true
+    const section = pick.closest('section')
+    section.inert = true
+    saveLabel.textContent = 'Ouverture du brouillon…'
+    recover(draftKey)
+      .then((d) => {
+        if (!pick.isConnected || !d) return
+        inputs.forEach((f, j) => {
+          if (d.values[j] !== undefined) f.value = d.values[j]
+        })
+        saved.push(...d.notes)
+        files = d.files.slice()
+        selected = d.selected || 0
+        saveLabel.textContent = 'Brouillon restauré'
+        display(true)
+      })
+      .catch(() => {
+        if (pick.isConnected) {
+          saveLabel.textContent = 'Brouillon indisponible'
+          msg(
+            'Un fichier a été déplacé, supprimé ou modifié. Rouvrez les originaux pour commencer un nouveau brouillon.',
+          )
+        }
+      })
+      .finally(() => {
+        restoring = false
+        section.inert = false
+      })
   }
   run.onclick = () => processFiles(false)
   async function processFiles(sample) {
@@ -1432,6 +1476,10 @@ window.selftest = async () => {
     'Vignettes absentes',
   )
   $('.sheets button[title^="Avancer"]').click()
+  $('#page-undo').click()
+  if ($('#options input').value !== '1, 2, 3')
+    throw Error('Annulation du déplacement incorrecte')
+  $('#page-redo').click()
   if ($('#options input').value !== '2, 1, 3')
     throw Error('Déplacement incorrect')
   await $('#run').onclick()
