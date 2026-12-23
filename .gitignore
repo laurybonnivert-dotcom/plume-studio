@@ -40,3 +40,4 @@ app/*
 !/app/drafts.js
 !/workspace.js
 !/app/workspace.css
+!/apercu-sombre.png

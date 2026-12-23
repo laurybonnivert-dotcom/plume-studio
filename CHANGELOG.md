@@ -1,5 +1,16 @@
 # Historique
 
+## 1.3.0
+
+- Nouvel accueil avec accès rapide aux trois ateliers, recherche parmi 57 outils et historique des outils récents.
+- Thèmes clair, sombre ou synchronisé avec le système. Ajoutez vos outils aux favoris avec l’étoile.
+- Brouillons automatiques et locaux pour reprendre les réglages, la sélection des fichiers et l’ordre des pages. L’enregistrement persistant est désactivable dans **Brouillons**.
+- Dans **Organiser les pages**, annulez et rétablissez les changements avec les boutons ou les raccourcis clavier.
+
+Chaque outil conserve un brouillon. Gardez les originaux à leur emplacement et enregistrez les résultats utiles. Les captures non enregistrées restent en mémoire pendant la session.
+
+Distribué via les mises à jour automatiques de Plume Studio 1.2 et versions ultérieures. Installateurs Mac Apple Silicon et Windows x64 sans certificat de distribution Apple ou Microsoft.
+
 ## 1.2.1
 
 - Les aperçus des retouches d’image sont limités à 1 280 pixels sur le plus grand côté. L’export utilise la résolution demandée.
