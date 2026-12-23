@@ -5,6 +5,12 @@ const {
   desktopCapturer,
   session,
 } = require('electron')
+if (
+  app.isPackaged &&
+  !process.argv.includes('--plume-test') &&
+  !app.requestSingleInstanceLock()
+)
+  app.exit(0)
 app.whenReady().then(async () => {
   const test = process.argv.includes('--plume-test')
   const w = new BrowserWindow({
@@ -19,6 +25,14 @@ app.whenReady().then(async () => {
       sandbox: true,
       backgroundThrottling: !test,
     },
+  })
+  require('./update-service')(w, test)
+  app.on('second-instance', () => {
+    if (!w.isDestroyed()) {
+      if (w.isMinimized()) w.restore()
+      w.show()
+      w.focus()
+    }
   })
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -56,10 +70,18 @@ app.whenReady().then(async () => {
   await w.loadFile(__dirname + '/index.html')
   if (test) {
     try {
+      if (process.env.PLUME_EXPECT_PACKAGED === '1' && !app.isPackaged)
+        throw Error('Application reconnue comme développement')
       const fs = require('fs'),
         path = require('path'),
         wc = w.webContents
       fs.writeFileSync('testscreen.png', (await wc.capturePage()).toPNG())
+      await wc.executeJavaScript(`(async()=>{
+      document.getElementById('updates').click()
+      const s=await nativePDF.update('state')
+      if(!s.current||!document.querySelector('#update-panel[open]'))throw Error('Mises à jour indisponibles')
+      document.getElementById('update-close').click()
+      })()`)
       await wc.executeJavaScript('selftest()')
       const temp = fs.mkdtempSync(
         path.join(require('os').tmpdir(), 'plume-smoke-'),

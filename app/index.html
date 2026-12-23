@@ -1,5 +1,19 @@
 <!doctype html><html lang="fr"><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'">
 <title>Plume Studio</title><link rel=stylesheet href=style.css>
-<aside><strong><i> P </i> Plume Studio</strong><nav></nav><footer>Version 1.1.0<br>● &nbsp; Traitement local<br>Vos fichiers restent ici.</footer></aside>
+<aside><strong><i> P </i> Plume Studio</strong><nav></nav><footer><button id="updates">Mises à jour</button><span class="app-version"></span><br>● &nbsp; Traitement local<br>Vos fichiers restent ici.</footer></aside>
 <main><header><input type=search placeholder="Rechercher un outil…" id=q><small>⌘ / Ctrl + K</small></header><article></article></main>
 <script type=module src=bundle.js></script></html>
+
+<dialog id="update-panel" aria-labelledby="update-title">
+<h2 id="update-title">Mises à jour</h2>
+<p class="app-version"></p>
+<label><input id="update-auto" type="checkbox"> Mises à jour automatiques</label>
+<p>Plume Studio télécharge les versions stables depuis GitHub et vérifie leur signature avant de les installer à la fermeture. Vos documents restent sur cet appareil.</p>
+<p role="status" id="update-status"></p>
+<div class="tools">
+<button id="update-install" hidden class="primary">Installer et redémarrer</button>
+<button id="update-check">Vérifier maintenant</button>
+<button id="update-github">Voir sur GitHub ↗</button>
+<button id="update-close" autofocus>Fermer</button>
+</div></dialog>
+<script type="module" src="update-ui.js"></script>

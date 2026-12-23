@@ -20,6 +20,31 @@ SetCompressor zlib
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "French"
+!include "FileFunc.nsh"
+Function .onInit
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PLUMEWAIT=" $1
+  IfErrors done
+  System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i r1) p.r2'
+  StrCmp $2 0 done
+  System::Call 'kernel32::WaitForSingleObject(p r2, i 60000) i.r3'
+  System::Call 'kernel32::CloseHandle(p r2)'
+  StrCmp $3 0 done
+  SetErrorLevel 1
+  Abort
+  done:
+FunctionEnd
+
+Function .onInstSuccess
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PLUMERESTART" $1
+  IfErrors done
+  Exec '"$INSTDIR\Plume Studio.exe"'
+  done:
+FunctionEnd
+
 Section
  SetOutPath "$INSTDIR"
  File /r "win/*"

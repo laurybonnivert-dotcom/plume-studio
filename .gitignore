@@ -29,3 +29,10 @@ app/*
 
 !/comparaison.png
 !/CHANGELOG.md
+!/app/updates.js
+!/app/update-service.js
+!/app/update-ui.js
+!/app/release-key.pem
+!/publish-update.cjs
+!/swap.c
+!/update-test.cjs

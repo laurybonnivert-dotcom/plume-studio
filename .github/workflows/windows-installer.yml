@@ -32,12 +32,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Téléchargement impossible' }
           $hash = (Get-FileHash Plume-Studio-Windows-x64.exe -Algorithm SHA256).Hash
           if ($hash -ne $env:DIGEST) { throw 'Empreinte incorrecte' }
-      - name: Installer et lancer Plume Studio
+          gh release download $env:VERSION --pattern plume-update.json
+          if ($LASTEXITCODE -ne 0) { throw 'Manifeste absent' }
+          node -e "const u=require('./app/updates'),f=require('fs');const a=u.parseManifest(f.readFileSync('plume-update.json','utf8'),'1.1.0');if(!a||'v'+a.version!==process.env.VERSION)throw Error('Version');u.verifyFile(a.name,a).then(()=>console.log('Manifeste et paquet vérifiés'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Signature incorrecte' }
+          gh release download v1.1.0 --pattern Plume-Studio-Windows-x64.exe --dir previous
+          if ($LASTEXITCODE -ne 0) { throw 'Version antérieure indisponible' }
+          $original = (Get-FileHash previous\Plume-Studio-Windows-x64.exe -Algorithm SHA256).Hash
+          if ($original -ne '848d3e53b4aaf2cb101045955770dc7373d4c6437eb29d6c9437f640c3e57452') { throw 'Ancien paquet incorrect' }
+      - name: Vérifier la mise à niveau et lancer Plume Studio
+        env:
+          VERSION: ${{ inputs.version }}
+          PLUME_EXPECT_PACKAGED: '1'
         shell: pwsh
         run: |
-          $setup = Start-Process .\Plume-Studio-Windows-x64.exe -ArgumentList '/S' -Wait -PassThru
+          $old = Start-Process .\previous\Plume-Studio-Windows-x64.exe -ArgumentList '/S' -Wait -PassThru
+          if ($old.ExitCode -ne 0) { throw 'Installation de la version de départ impossible' }
+          $parent = Start-Process pwsh -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 4' -PassThru
+          $setup = Start-Process .\Plume-Studio-Windows-x64.exe -ArgumentList "/S /PLUMEWAIT=$($parent.Id)" -Wait -PassThru
+          if (!$parent.HasExited) { throw 'Le programme précédent est encore actif' }
           if ($setup.ExitCode -ne 0) { throw "Installation $($setup.ExitCode)" }
           $root = Join-Path $env:LOCALAPPDATA 'Programs\Plume Studio'
+          $version = (Get-Content (Join-Path $root 'resources/app/package.json') -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:VERSION) { throw 'Version installée incorrecte' }
           $exe = Join-Path $root 'Plume Studio.exe'
           $proc = Start-Process $exe -ArgumentList '--plume-test' -Wait -PassThru -RedirectStandardOutput smoke.log -RedirectStandardError errors.log
           Get-Content smoke.log
