@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 mkdir -p dist
+node update-test.cjs
 base=https://github.com/electron/electron/releases/download/v40.10.6
 for item in darwin-arm64 win32-x64; do
  if [[ ! -f $item ]]; then
@@ -44,9 +45,13 @@ r="$dest/Contents/Resources"
 rm -f "$r/default_app.asar"
 cp -R app "$r/"
 cp mac/LICENSE* "$r/"
+clang -arch arm64 -mmacosx-version-min=12.0 -Wall -Werror swap.c -o swap
+cp swap "$dest/Contents/MacOS/PlumeUpdate"
 cp Logo.icns "$r/electron.icns"
 pl="$dest/Contents/Info.plist"
 for field in CFBundleName CFBundleDisplayName; do plutil -replace $field -string "Plume Studio" "$pl";done
+mv "$dest/Contents/MacOS/Electron" "$dest/Contents/MacOS/Plume Studio"
+plutil -replace CFBundleExecutable -string "Plume Studio" "$pl"
 plutil -replace CFBundleIdentifier -string studio.plume.desktop "$pl"
 plutil -replace CFBundleShortVersionString -string 1.1.0 "$pl"
 plutil -replace CFBundleVersion -string 1.1.0 "$pl"
