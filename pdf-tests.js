@@ -148,3 +148,135 @@ export async function checkPDF(api) {
     'PASS remplacement vectoriel, champs, rotation, masquage et suppression des pièces jointes',
   )
 }
+
+export async function checkWorkbench() {
+  const $ = (s) => document.querySelector(s)
+  const step = (ms) => new Promise((r) => setTimeout(r, ms))
+  const ready = async () => {
+    for (let i = 0; i < 400; i++) {
+      if ($('.wb-paper canvas')?.style.visibility === 'visible') return
+      await step(25)
+    }
+    throw Error('Chargement éditeur PDF · ' + $('.wb-message')?.textContent)
+  }
+  await ready()
+  const canvas = $('.wb-paper canvas')
+  const mode = (k) => $('[data-mode="' + k + '"]').onclick()
+  const act = (k) => $('[data-act="' + k + '"]').onclick()
+  const prop = (k) => $('[data-prop="' + k + '"]')
+  const set = (k, value) => {
+    const input = prop(k)
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+  }
+  function stroke(points, pad = canvas) {
+    const r = pad.getBoundingClientRect()
+    const [w, h] = pad === canvas ? [612, 540] : [840, 270]
+    // La capture native ne s’applique pas aux événements synthétiques.
+    const capture = pad.setPointerCapture
+    pad.setPointerCapture = () => {}
+    try {
+      const send = (type, [x, y]) =>
+        pad.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            button: 0,
+            clientX: r.left + (x * r.width) / w,
+            clientY: r.top + (y * r.height) / h,
+          }),
+        )
+      send('pointerdown', points[0])
+      for (const p of points.slice(1)) send('pointermove', p)
+      send('pointerup', points.at(-1))
+    } finally {
+      pad.setPointerCapture = capture
+    }
+  }
+  await mode('replace')
+  stroke([[74, 412]])
+  await ready()
+  assert(
+    prop('text')?.value === '12 500 euros',
+    'sélection du texte sous le pointeur',
+  )
+  set('text', '13 700 euros')
+  await mode('highlight')
+  stroke([
+    [39, 294],
+    [237, 312],
+  ])
+  await mode('rect')
+  stroke([
+    [30, 365],
+    [188, 431],
+  ])
+  set('color', '#11776d')
+  stroke([
+    [188, 431],
+    [203, 435],
+  ])
+  assert(+prop('w').value > 169, 'redimensionnement')
+  await mode('text')
+  stroke([[396, 124]])
+  set('text', 'VALIDÉ')
+  set('color', '#127966')
+  prop('bold').click()
+  stroke([
+    [409, 131],
+    [451, 131],
+  ])
+  assert(+prop('x').value > 432, 'déplacement')
+  await mode('signature')
+  assert($('.wb-sign').open, 'zone de signature')
+  stroke(
+    [
+      [60, 195],
+      [175, 38],
+      [153, 202],
+      [242, 126],
+      [299, 187],
+      [360, 127],
+      [401, 169],
+      [467, 143],
+      [500, 164],
+      [770, 130],
+    ],
+    $('.wb-sign canvas'),
+  )
+  act('insert')
+  act('undo')
+  await ready()
+  assert(
+    document.querySelectorAll('.wb-list button').length === 4,
+    'annulation',
+  )
+  act('redo')
+  await ready()
+  $('.wb-list button:last-child').click()
+  set('w', 146)
+  set('h', 48)
+  set('x', 407)
+  set('y', 412)
+  await act('next')
+  assert($('.wb-page').value === '2', 'navigation')
+  await act('prev')
+  assert(
+    document.querySelectorAll('.wb-list button').length === 5,
+    'rétablissement',
+  )
+  await $('#run').onclick()
+  assert(
+    $('#out a') && $('#out canvas'),
+    'aperçu et téléchargement · ' + $('#msg').textContent,
+  )
+  stroke([[445, 131]])
+  assert(prop('text')?.value === 'VALIDÉ', 'sélection après clic')
+  $('.wb-list button').click()
+  window.scrollTo(0, 0)
+  $('.wb-side').scrollTo(0, 0)
+  await step(450)
+  console.log(
+    'PASS éditeur PDF, sélection, correction, signature, historique, déplacement, taille et aperçu',
+  )
+}

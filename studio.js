@@ -14,7 +14,7 @@ import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF } from './pdf-export'
-import { checkPDF } from './pdf-tests'
+import { checkPDF, fixture, checkWorkbench } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
 let cleanup = () => {}
@@ -1396,6 +1396,9 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   }
   return save(src)
 }
+window.workbenchCheck = checkWorkbench
+window.workbenchSample = async () =>
+  new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
   await checkPDF({ read, render, tick })
   const cv = canvas(650, 150),

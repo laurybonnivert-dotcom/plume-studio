@@ -212,6 +212,27 @@ app.whenReady().then(async () => {
         console.log(
           'PASS thème, favoris, recherche et restauration PDF, image, vidéo, original déplacé',
         )
+        const sample = path.join(temp, 'Jardin des Dunes.pdf')
+        fs.writeFileSync(sample, await run('workbenchSample()'))
+        await run(`document.querySelector('#back').click()
+        document.querySelector('#theme').value='light';document.querySelector('#theme').dispatchEvent(new Event('change'))
+        document.querySelector('[data-tool="0-30"]').click()`)
+        await choose(sample)
+        await run('workbenchCheck()')
+        fs.writeFileSync('pdf-screen.png', (await wc.capturePage()).toPNG())
+        await run("document.querySelector('#back').click()")
+        await wc.loadFile(__dirname + '/index.html')
+        await run(`document.querySelector('[data-tool="0-30"]').click()`)
+        await waitInPage(
+          "document.querySelector('.wb-paper canvas')?.style.visibility==='visible' && document.querySelectorAll('.wb-list button').length===5 && document.querySelector('.wb-list').textContent.includes('13 700 euros')",
+        )
+        await run("document.querySelector('#run').onclick()")
+        await waitInPage(
+          "document.querySelector('#out a')&&document.querySelector('#out canvas')",
+        )
+        console.log(
+          'PASS reprise et export du brouillon PDF avancé après rechargement',
+        )
       } finally {
         fs.rmSync(temp, { recursive: true, force: true })
       }
