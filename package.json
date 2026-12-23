@@ -3,9 +3,10 @@
   "version": "1.1.0",
   "description": "",
   "scripts": {
-    "test": "bash test.sh && node video-test.cjs",
+    "test": "node update-test.cjs && bash test.sh && node video-test.cjs",
     "build": "bash build.sh",
-    "format": "prettier --write studio.js editor.js preview.js word.js video-test.cjs app/main.js app/bridge.js app/video.js app/style.css"
+    "format": "prettier --write studio.js editor.js preview.js word.js video-test.cjs app/main.js app/bridge.js app/video.js app/style.css",
+    "sign-release": "node publish-update.cjs && node update-test.cjs --release"
   },
   "keywords": [],
   "author": "",
