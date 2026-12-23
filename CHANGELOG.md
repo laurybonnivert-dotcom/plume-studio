@@ -1,5 +1,16 @@
 # Historique
 
+## 1.2.0
+
+**Installez cette version une fois si vous utilisez la 1.0 ou la 1.1.** Les versions antérieures ne possèdent pas de programme de mise à jour.
+
+- Recherche de la version stable sur GitHub au démarrage puis toutes les six heures.
+- Téléchargement en arrière-plan et vérification de la signature Ed25519 du manifeste, de la taille et de l’empreinte SHA-256 du paquet.
+- Installation à la fermeture ou via **Mises à jour → Installer et redémarrer**. Si macOS refuse le remplacement automatique, le programme propose d’ouvrir le paquet vérifié avec l’installateur système.
+- Option de désactivation et bouton **Vérifier maintenant**. Hors ligne, les outils restent utilisables.
+
+Les installateurs Mac Apple Silicon et Windows x64 n’ont pas de certificat de distribution Apple ou Microsoft. La signature des mises à jour est propre à Plume Studio.
+
 ## 1.1.0
 
 - **PDF** — feuilleter et agrandir les pages, les réorganiser par glisser-déposer, les dupliquer et revenir en arrière. Plusieurs textes, annotations ou champs peuvent être placés pendant une même opération.
