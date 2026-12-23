@@ -410,3 +410,52 @@ section {
 .drop {
   padding: 18px;
 }
+#updates {
+  background: #304264;
+  color: white;
+  border: 0;
+  padding: 8px 14px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+#updates.ready {
+  background: #78e6ca;
+  color: #172441;
+}
+#update-panel {
+  max-width: min(500px, 90vw);
+  border: 0;
+  border-radius: 20px;
+  padding: 26px 30px;
+  color: #172441;
+  box-shadow: 0 12px 50px #12244830;
+}
+#update-panel::backdrop {
+  background: #0d1d3b70;
+}
+#update-panel h2 {
+  margin: 0;
+  font-size: 23px;
+}
+#update-panel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #172441;
+  font-weight: bold;
+}
+#update-auto {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #475ade;
+}
+#update-status {
+  color: #3447ae;
+  background: #f0f3ff;
+  padding: 14px;
+  border-radius: 10px;
+}
+#update-panel .tools {
+  margin-bottom: 0;
+}
