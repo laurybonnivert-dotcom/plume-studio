@@ -1,0 +1,1 @@
+const {contextBridge,ipcRenderer,webUtils}=require('electron');contextBridge.exposeInMainWorld('nativePDF',{video:(files,i,v)=>ipcRenderer.invoke('video',files.map(f=>webUtils.getPathForFile(f)),i,v),screen:()=>ipcRenderer.invoke('screen'),scanner:()=>ipcRenderer.invoke('scanner')})

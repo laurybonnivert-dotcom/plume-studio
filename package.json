@@ -1,0 +1,27 @@
+{
+  "name": "plume-studio",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "bash test.sh && node video-test.cjs",
+    "build": "bash build.sh"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "docx": "^9.19.0",
+    "esbuild": "^0.28.2",
+    "jszip": "^3.10.2",
+    "lucide": "^1.96.0",
+    "mammoth": "^1.13.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.4.624",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0"
+  }
+}

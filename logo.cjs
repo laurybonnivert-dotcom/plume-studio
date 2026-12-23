@@ -1,0 +1,5 @@
+const sharp=require('sharp'),fs=require('fs')
+const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect x="44" y="44" width="936" height="936" rx="211" fill="#192749"/><path fill="#79e7ca" d="M288 789V240h261a180 180 0 0 1 0 360H415v189z"/><path fill="#192749" d="M442 328v185l160-92z"/><circle cx="700" cy="722" r="67" fill="#969aff"/></svg>')
+;(async()=>{fs.mkdirSync('Logo.iconset',{recursive:true})
+for(const x of [16,32,128,256,512])for(const r of [1,2])await sharp(svg).resize(x*r).png().toFile('Logo.iconset/icon_'+x+'x'+x+(r===2?'@2x':'')+'.png')
+const png=await sharp(svg).resize(256).png().toBuffer(),h=Buffer.from('00000100010000000000010020000000000016000000','hex');h.writeUInt32LE(png.length,14);fs.writeFileSync('plume.ico',Buffer.concat([h,png]))})()
