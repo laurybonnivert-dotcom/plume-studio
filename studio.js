@@ -179,7 +179,14 @@ function home(t = tab) {
     a.append(el('p', 'Aucun résultat dans cet onglet.'))
   draw()
 }
-$('#q').oninput = () => home()
+$('#q').oninput = () => {
+  if ($('#pick') && files.length) {
+    $('#q').value = ''
+    msg('Revenez à la liste des outils avant de lancer une recherche.')
+    return
+  }
+  home()
+}
 onkeydown = (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') $('#q').focus()
   if (e.key === 'Escape') home()
@@ -355,7 +362,18 @@ function openTool(i, title, ic) {
     trial.onclick = () => processFiles(true)
     cancel.onclick = () => nativePDF.cancel()
   } else run.textContent = 'Aperçu du résultat'
-  actions.append(run, cancel)
+  const progress = el('progress', '')
+  progress.hidden = true
+  progress.setAttribute('aria-label', 'Progression du traitement')
+  if (tab !== 2)
+    cancel.onclick = () => {
+      if (job) {
+        job.cancelled = true
+        cancel.disabled = true
+        msg('Arrêt après l’étape en cours…')
+      }
+    }
+  actions.append(run, cancel, progress)
   cancel.hidden = true
   let before = () => {},
     after = () => {},
@@ -477,15 +495,13 @@ function openTool(i, title, ic) {
           i,
           [files[selected]],
           inputs.map((x) => x.value.trim()),
+          true,
         )
         if (seq !== version || busy) return
         after()
         const panel = el('div', '')
         panel.className = 'proof'
-        edited.replaceChildren(
-          el('h3', 'Après · ' + Math.ceil(data.size / 1024) + ' Ko'),
-          panel,
-        )
+        edited.replaceChildren(el('h3', 'Après · aperçu'), panel)
         edited.hidden = false
         after = picture(panel, data)
       } catch (e) {
@@ -590,7 +606,13 @@ function openTool(i, title, ic) {
       $('#q'),
     ]
     controls.forEach((x) => (x.inert = true))
-    cancel.hidden = tab !== 2
+    cancel.hidden = false
+    cancel.disabled = false
+    if (tab !== 2) {
+      progress.hidden = false
+      progress.removeAttribute('value')
+      job = { progress, cancelled: false, last: 0 }
+    }
     try {
       if (!files.length && !(tab === 0 && i === 27))
         throw Error('Ajoutez un fichier.')
@@ -643,6 +665,9 @@ function openTool(i, title, ic) {
       const [data, name] = await (tab
         ? images(i, files, v)
         : pdf(i, files, v, saved))
+      await tick()
+      cancel.hidden = true
+      progress.hidden = true
       const result = new Blob([data])
       url = URL.createObjectURL(result)
       const link = el(
@@ -677,12 +702,28 @@ function openTool(i, title, ic) {
       msg('Traitement interrompu. ' + e.message)
     } finally {
       busy = false
+      progress.hidden = true
+      job = null
       cancel.hidden = true
       controls.forEach((x) => (x.inert = false))
     }
   }
 }
 home()
+let job = null
+async function tick(index, total, kind = 'Page') {
+  if (!job) return
+  if (total) {
+    job.progress.max = total
+    job.progress.value = index
+    msg(kind + ' ' + (index + 1) + ' / ' + total)
+  }
+  if (performance.now() - job.last > 30) {
+    job.last = performance.now()
+    await new Promise((r) => setTimeout(r, 0))
+  }
+  if (job.cancelled) throw Error('Opération annulée.')
+}
 const canvas = (w, h) => {
   if (w * h > 67000000 || w > 32767 || h > 32767)
     throw Error('Image trop grande. Diminuez les dimensions.')
@@ -753,7 +794,7 @@ async function ocr() {
     },
   })
 }
-async function images(i, fs, [a, b]) {
+async function images(i, fs, [a, b], preview = false) {
   if (i === 11) return pdf(23, fs, [])
   const z = new Zip(),
     worker = i === 12 ? await ocr() : null
@@ -761,81 +802,96 @@ async function images(i, fs, [a, b]) {
     all = []
   try {
     for (const [k, f] of fs.entries()) {
-      const im = await createImageBitmap(f),
-        w = im.width,
-        h = im.height
-      if (i === 10) {
-        all.push(im)
-        continue
+      if (!preview) await tick(k, fs.length, 'Image')
+      const im = await createImageBitmap(f)
+      try {
+        const ratio = preview
+            ? Math.min(1, 1280 / Math.max(im.width, im.height))
+            : 1,
+          w = im.width * ratio,
+          h = im.height * ratio
+        if (preview && i === 2) a = Math.min(check(a, 16000), w)
+        if (i === 10) {
+          all.push(im)
+          continue
+        }
+        const swap = i === 4 && a !== '180'
+        const c =
+          i === 2
+            ? canvas(check(a, 16000), (h * a) / w)
+            : i === 3
+              ? canvas((w * check(a, 100)) / 100, (h * check(b, 100)) / 100)
+              : swap
+                ? canvas(h, w)
+                : canvas(w, h)
+        const x = c.getContext('2d'),
+          fmt = i === 0 ? a.toLowerCase() : i === 1 ? 'jpeg' : 'png'
+        if (fmt === 'jpeg') {
+          x.fillStyle = 'white'
+          x.fillRect(0, 0, c.width, c.height)
+        }
+        x.save()
+        x.translate(c.width / 2, c.height / 2)
+        if (i === 4) x.rotate((+a * Math.PI) / 180)
+        if (i === 5)
+          x.scale(a === 'Horizontal' ? -1 : 1, a === 'Vertical' ? -1 : 1)
+        if (i === 6)
+          x.filter =
+            'brightness(' +
+            check(a, 400) +
+            '%) contrast(' +
+            check(b, 400) +
+            '%)'
+        if (i === 7) x.filter = 'grayscale(1)'
+        if (i === 8) x.filter = 'blur(' + check(a, 200) * ratio + 'px)'
+        if (i === 2) x.scale(c.width / w, c.height / h)
+        x.drawImage(im, -w / 2, -h / 2, w, h)
+        x.restore()
+        im.close()
+        if (i === 9) {
+          x.font = 'bold ' + Math.max(12, w / 23) + 'px sans-serif'
+          x.fillStyle = '#fffd'
+          x.shadowColor = '#111'
+          x.shadowBlur = 6
+          x.fillText(a, w * 0.05, h * 0.9, w * 0.9)
+        }
+        result = [
+          worker
+            ? (await worker.recognize(c)).data.text
+            : await blob(c, fmt, i === 1 ? check(a, 100) / 100 : 0.94),
+          k +
+            1 +
+            '-' +
+            f.name.replace(/\.[^.]+$/, '') +
+            '.' +
+            (worker ? 'txt' : fmt),
+        ]
+        z.file(result[1], result[0])
+        c.width = 0
+      } finally {
+        if (i !== 10) im.close()
       }
-      const swap = i === 4 && a !== '180'
-      const c =
-        i === 2
-          ? canvas(check(a, 16000), (h * a) / w)
-          : i === 3
-            ? canvas((w * check(a, 100)) / 100, (h * check(b, 100)) / 100)
-            : swap
-              ? canvas(h, w)
-              : canvas(w, h)
-      const x = c.getContext('2d'),
-        fmt = i === 0 ? a.toLowerCase() : i === 1 ? 'jpeg' : 'png'
-      if (fmt === 'jpeg') {
-        x.fillStyle = 'white'
-        x.fillRect(0, 0, c.width, c.height)
-      }
-      x.save()
-      x.translate(c.width / 2, c.height / 2)
-      if (i === 4) x.rotate((+a * Math.PI) / 180)
-      if (i === 5)
-        x.scale(a === 'Horizontal' ? -1 : 1, a === 'Vertical' ? -1 : 1)
-      if (i === 6)
-        x.filter =
-          'brightness(' + check(a, 400) + '%) contrast(' + check(b, 400) + '%)'
-      if (i === 7) x.filter = 'grayscale(1)'
-      if (i === 8) x.filter = 'blur(' + check(a, 200) + 'px)'
-      if (i === 2) x.scale(c.width / w, c.height / h)
-      x.drawImage(im, -w / 2, -h / 2)
-      x.restore()
-      im.close()
-      if (i === 9) {
-        x.font = 'bold ' + Math.max(12, w / 23) + 'px sans-serif'
-        x.fillStyle = '#fffd'
-        x.shadowColor = '#111'
-        x.shadowBlur = 6
-        x.fillText(a, w * 0.05, h * 0.9, w * 0.9)
-      }
-      result = [
-        worker
-          ? (await worker.recognize(c)).data.text
-          : await blob(c, fmt, i === 1 ? check(a, 100) / 100 : 0.94),
-        k +
-          1 +
-          '-' +
-          f.name.replace(/\.[^.]+$/, '') +
-          '.' +
-          (worker ? 'txt' : fmt),
-      ]
-      z.file(result[1], result[0])
     }
+    if (i === 10) {
+      const v = a === 'Vertical',
+        dim = (key, sum) =>
+          sum
+            ? all.reduce((s, x) => s + x[key], 0)
+            : Math.max(...all.map((x) => x[key]))
+      const c = canvas(dim('width', !v), dim('height', v))
+      let pos = 0
+      for (const im of all) {
+        c.getContext('2d').drawImage(im, v ? 0 : pos, v ? pos : 0)
+        pos += v ? im.height : im.width
+        im.close()
+      }
+      return [await blob(c), 'assemblage.png']
+    }
+    return fs.length === 1 ? result : pack(z)
   } finally {
+    all.forEach((im) => im.close())
     await worker?.terminate()
   }
-  if (i === 10) {
-    const v = a === 'Vertical',
-      dim = (key, sum) =>
-        sum
-          ? all.reduce((s, x) => s + x[key], 0)
-          : Math.max(...all.map((x) => x[key]))
-    const c = canvas(dim('width', !v), dim('height', v))
-    let pos = 0
-    for (const im of all) {
-      c.getContext('2d').drawImage(im, v ? 0 : pos, v ? pos : 0)
-      pos += v ? im.height : im.width
-      im.close()
-    }
-    return [await blob(c), 'assemblage.png']
-  }
-  return fs.length === 1 ? result : pack(z)
 }
 function letter(d, txt) {
   const font = d.embedStandardFont('Helvetica'),
@@ -895,11 +951,15 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 1 || i === 27) {
     if (i === 27) letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
     else if (fs.length < 2) throw Error('Choisissez deux PDF ou plus.')
-    for (const file of fs) await append(file)
+    for (const [k, file] of fs.entries()) {
+      await tick(k, fs.length, 'Fichier')
+      await append(file)
+    }
     return save(d)
   }
   if ([21, 23, 28, 29].includes(i)) {
-    for (const file of fs) {
+    for (const [k, file] of fs.entries()) {
+      await tick(k, fs.length, 'Fichier')
       if (/\.docx$/i.test(file.name))
         return [await wordToPdf(file), 'Plume.pdf']
       else if (/\.txt$/i.test(file.name)) letter(d, await file.text())
@@ -935,131 +995,136 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       }
       let imgNo = 0
       for (let j = 1; j <= doc.numPages; j++) {
-        if ($('#msg')) msg('Page ' + j + ' / ' + doc.numPages)
+        await tick(j - 1, doc.numPages)
         const p = await doc.getPage(j)
-        if (i === 22) {
-          rows.push(
-            a === 'DOCX'
-              ? await wordPage(p)
-              : (await p.getTextContent()).items
-                  .map((x) => x.str + (x.hasEOL ? '\n' : ' '))
-                  .join(''),
-          )
-          continue
-        }
-        if (i === 8) {
-          const ops = await p.getOperatorList()
-          for (const [k, op] of ops.fnArray.entries()) {
-            if (
-              ![
-                js.OPS.paintImageXObject,
-                js.OPS.paintInlineImageXObject,
-              ].includes(op)
+        try {
+          if (i === 22) {
+            rows.push(
+              a === 'DOCX'
+                ? await wordPage(p)
+                : (await p.getTextContent()).items
+                    .map((x) => x.str + (x.hasEOL ? '\n' : ' '))
+                    .join(''),
             )
-              continue
-            const key = ops.argsArray[k][0],
-              im =
-                typeof key === 'string'
-                  ? await new Promise((ok) =>
-                      (key.startsWith('g_') ? p.commonObjs : p.objs).get(
-                        key,
-                        ok,
-                      ),
-                    )
-                  : key
-            if (!im) continue
-            const cv = canvas(im.width, im.height),
-              ctx = cv.getContext('2d')
-            if (im.bitmap) ctx.drawImage(im.bitmap, 0, 0)
-            else {
-              const px = ctx.createImageData(cv.width, cv.height)
-              for (let n = 0; n < cv.width * cv.height; n++) {
-                const off = n * 4
-                if (im.kind === 1) {
-                  const x = n % cv.width,
-                    y = Math.floor(n / cv.width),
-                    v =
-                      im.data[y * Math.ceil(cv.width / 8) + (x >> 3)] &
-                      (128 >> (x % 8))
-                        ? 255
-                        : 0
-                  px.data.set([v, v, v, 255], off)
-                } else {
-                  const stride = im.kind === 3 ? 4 : 3
-                  px.data.set(
-                    im.data.subarray(n * stride, n * stride + stride),
-                    off,
-                  )
-                  if (stride === 3) px.data[off + 3] = 255
-                }
-              }
-              ctx.putImageData(px, 0, 0)
-            }
-            z.file('image-' + ++imgNo + '.png', await blob(cv))
+            continue
           }
-          continue
-        }
-        const scale =
-          i === 24
-            ? +b
-            : i === 26
-              ? { Équilibrée: 1.4, 'Haute fidélité': 2 }[a] || 1
-              : i === 5
-                ? 1
-                : 2
-        const cv = await render(doc, j, scale)
-        if (i === 5) {
-          const data = cv
-            .getContext('2d')
-            .getImageData(0, 0, cv.width, cv.height).data
-          if (data.some((x, k) => k % 4 !== 3 && x < 240)) rows.push(j - 1)
-        }
-        if (i === 24)
-          z.file(
-            'page-' + j + '.' + a.toLowerCase(),
-            await blob(cv, a.toLowerCase()),
-          )
-        if (i === 26)
-          await photo(
-            d,
-            cv,
-            'jpeg',
-            scale === 2 ? 0.86 : scale === 1 ? 0.44 : 0.68,
-            cv.width / scale,
-            cv.height / scale,
-          )
-        if (i === 25) {
-          const { data } = await worker.recognize(
-            cv,
-            {},
-            { text: true, blocks: true },
-          )
-          rows.push(data.text)
-          if (a !== 'TXT') {
-            const pg = await photo(
+          if (i === 8) {
+            const ops = await p.getOperatorList()
+            for (const [k, op] of ops.fnArray.entries()) {
+              if (
+                ![
+                  js.OPS.paintImageXObject,
+                  js.OPS.paintInlineImageXObject,
+                ].includes(op)
+              )
+                continue
+              const key = ops.argsArray[k][0],
+                im =
+                  typeof key === 'string'
+                    ? await new Promise((ok) =>
+                        (key.startsWith('g_') ? p.commonObjs : p.objs).get(
+                          key,
+                          ok,
+                        ),
+                      )
+                    : key
+              if (!im) continue
+              const cv = canvas(im.width, im.height),
+                ctx = cv.getContext('2d')
+              if (im.bitmap) ctx.drawImage(im.bitmap, 0, 0)
+              else {
+                const px = ctx.createImageData(cv.width, cv.height)
+                for (let n = 0; n < cv.width * cv.height; n++) {
+                  const off = n * 4
+                  if (im.kind === 1) {
+                    const x = n % cv.width,
+                      y = Math.floor(n / cv.width),
+                      v =
+                        im.data[y * Math.ceil(cv.width / 8) + (x >> 3)] &
+                        (128 >> (x % 8))
+                          ? 255
+                          : 0
+                    px.data.set([v, v, v, 255], off)
+                  } else {
+                    const stride = im.kind === 3 ? 4 : 3
+                    px.data.set(
+                      im.data.subarray(n * stride, n * stride + stride),
+                      off,
+                    )
+                    if (stride === 3) px.data[off + 3] = 255
+                  }
+                }
+                ctx.putImageData(px, 0, 0)
+              }
+              z.file('image-' + ++imgNo + '.png', await blob(cv))
+            }
+            continue
+          }
+          const scale =
+            i === 24
+              ? +b
+              : i === 26
+                ? { Équilibrée: 1.4, 'Haute fidélité': 2 }[a] || 1
+                : i === 5
+                  ? 1
+                  : 2
+          const cv = await render(doc, j, scale)
+          if (i === 5) {
+            const data = cv
+              .getContext('2d')
+              .getImageData(0, 0, cv.width, cv.height).data
+            if (data.some((x, k) => k % 4 !== 3 && x < 240)) rows.push(j - 1)
+          }
+          if (i === 24)
+            z.file(
+              'page-' + j + '.' + a.toLowerCase(),
+              await blob(cv, a.toLowerCase()),
+            )
+          if (i === 26)
+            await photo(
               d,
               cv,
               'jpeg',
-              0.94,
-              cv.width / 2,
-              cv.height / 2,
+              scale === 2 ? 0.86 : scale === 1 ? 0.44 : 0.68,
+              cv.width / scale,
+              cv.height / scale,
             )
-            for (const block of data.blocks || [])
-              for (const para of block.paragraphs)
-                for (const line of para.lines)
-                  for (const word of line.words) {
-                    const { x0, y0, y1 } = word.bbox
-                    pg.drawText(
-                      word.text.replace(/[^\x20-\x7e\xa0-\xff]/g, ' '),
-                      {
-                        x: x0 / 2,
-                        y: (cv.height - y1) / 2,
-                        size: Math.max(1, (y1 - y0) / 2),
-                        opacity: 0,
-                      },
-                    )
-                  }
+          if (i === 25) {
+            const { data } = await worker.recognize(
+              cv,
+              {},
+              { text: true, blocks: true },
+            )
+            rows.push(data.text)
+            if (a !== 'TXT') {
+              const pg = await photo(
+                d,
+                cv,
+                'jpeg',
+                0.94,
+                cv.width / 2,
+                cv.height / 2,
+              )
+              for (const block of data.blocks || [])
+                for (const para of block.paragraphs)
+                  for (const line of para.lines)
+                    for (const word of line.words) {
+                      const { x0, y0, y1 } = word.bbox
+                      pg.drawText(
+                        word.text.replace(/[^\x20-\x7e\xa0-\xff]/g, ' '),
+                        {
+                          x: x0 / 2,
+                          y: (cv.height - y1) / 2,
+                          size: Math.max(1, (y1 - y0) / 2),
+                          opacity: 0,
+                        },
+                      )
+                    }
+            }
           }
+          cv.width = 0
+        } finally {
+          p.cleanup()
         }
       }
       if (i === 5) {
@@ -1089,13 +1154,21 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
               (x, y) => ((x % 2) - (y % 2)) * (a.startsWith('Impair') ? 1 : -1),
             )
         : indexes(a, n)
-    if (i === 4) seq = ids.filter((x) => !seq.includes(x))
+    if (i === 4) {
+      const removed = new Set(seq)
+      seq = ids.filter((x) => !removed.has(x))
+    }
     if (!seq.length) throw Error('Gardez au moins une page.')
-    for (const k of seq) d.addPage((await d.copyPages(src, [k]))[0])
+    for (let offset = 0; offset < seq.length; offset += 32) {
+      await tick(offset, seq.length)
+      for (const page of await d.copyPages(src, seq.slice(offset, offset + 32)))
+        d.addPage(page)
+    }
     return save(d)
   }
   if (i === 2) {
     for (const k of ids) {
+      await tick(k, n)
       const out = await PDF.create()
       out.addPage((await out.copyPages(src, [k]))[0])
       z.file('page-' + (k + 1) + '.pdf', await out.save())
@@ -1120,6 +1193,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
               : [595, 842]
     let sheet
     for (const k of ids) {
+      await tick(k, n)
       if (k % count === 0) sheet = d.addPage([w, h])
       if (!pages[k].node.Contents()) continue
       const pg = await d.embedPage(pages[k]),
@@ -1322,6 +1396,27 @@ window.selftest = async () => {
     }
     throw Error(label + ' ' + ($('#msg')?.textContent || ''))
   }
+  const large = canvas(2560, 512)
+  const original = new File([await blob(large)], 'large.png', {
+    type: 'image/png',
+  })
+  const [small] = await images(7, [original], [], true),
+    [full] = await images(7, [original], [])
+  const a1 = await createImageBitmap(small),
+    a2 = await createImageBitmap(full)
+  if (a1.width !== 1280 || a2.width !== 2560)
+    throw Error('Résolution incorrecte')
+  a1.close()
+  a2.close()
+  home(1)
+  openTool(7, 'Noir et blanc')
+  $('#pick').addFiles([im, im])
+  const action = $('#run').onclick()
+  $('.actions button:nth-child(2)').click()
+  await action
+  if ($('#out a') || busy || !$('#msg').textContent.includes('annulée'))
+    throw Error('Annulation impossible')
+  console.log('PASS résolution export et annulation de lot')
   home(1)
   openTool(7, 'Noir et blanc')
   $('#pick').addFiles([im])
