@@ -41,3 +41,10 @@ app/*
 !/workspace.js
 !/app/workspace.css
 !/apercu-sombre.png
+
+!/pdf-text.js
+!/pdf-export.js
+!/pdf-workbench.js
+!/app/workbench.css
+!/pdf-tests.js
+!/editeur.png

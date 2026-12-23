@@ -204,7 +204,7 @@ export function workspace(lists, names, draw, leave, enter) {
       if (recent.length) group('Outils récents', recent.map(find).slice(0, 3))
       group(
         'Accès rapide',
-        ['0-1', '0-26', '0-0', '1-2', '1-0', '2-0', '0-23', '0-25', '2-7'].map(
+        ['0-30', '0-1', '0-0', '1-2', '1-0', '2-0', '0-26', '0-25', '2-7'].map(
           find,
         ),
       )
@@ -244,7 +244,9 @@ export function workspace(lists, names, draw, leave, enter) {
         }
       } else heading('p', 'Vos derniers outils apparaîtront ici.')
     } else {
-      for (const [label] of lists[area])
+      for (const [label] of area === 0
+        ? [lists[0].at(-1), ...lists[0].slice(0, -1)]
+        : lists[area])
         group(
           label,
           tools.filter((x) => x.t === area && x.group === label),
