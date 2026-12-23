@@ -1,0 +1,51 @@
+name: Vérifier l’installateur Windows
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Tag de la version à vérifier
+        required: true
+        type: string
+      digest:
+        description: Empreinte SHA-256 du programme d’installation
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  installation:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Télécharger et vérifier le binaire
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          if ($env:VERSION -notmatch '^v\d+\.\d+\.\d+$') { throw 'Tag incorrect' }
+          gh release download $env:VERSION --pattern Plume-Studio-Windows-x64.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Téléchargement impossible' }
+          $hash = (Get-FileHash Plume-Studio-Windows-x64.exe -Algorithm SHA256).Hash
+          if ($hash -ne $env:DIGEST) { throw 'Empreinte incorrecte' }
+      - name: Installer et lancer Plume Studio
+        shell: pwsh
+        run: |
+          $setup = Start-Process .\Plume-Studio-Windows-x64.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installation $($setup.ExitCode)" }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Plume Studio'
+          $exe = Join-Path $root 'Plume Studio.exe'
+          $proc = Start-Process $exe -ArgumentList '--plume-test' -Wait -PassThru -RedirectStandardOutput smoke.log -RedirectStandardError errors.log
+          Get-Content smoke.log
+          Get-Content errors.log
+          if ($proc.ExitCode -ne 0 -or !(Test-Path .\media-screen.png)) { throw "Test de bureau $($proc.ExitCode)" }
+          $env:PLUME_DIR = Join-Path $root 'resources\app'
+          node video-test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Export ou aperçu vidéo incorrect' }
+          $remove = Start-Process (Join-Path $root 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if ($remove.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Désinstallation incomplète' }
