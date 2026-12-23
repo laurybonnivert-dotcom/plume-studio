@@ -102,8 +102,10 @@ export async function blocks(file, num, vp) {
           )
             continue
           const face = lib.FPDFTextObj_GetFont(obj)
+          const nameLength =
+            face && lib.FPDFFont_GetBaseFontName(face, buffer, 1024)
           const font =
-            face && lib.FPDFFont_GetBaseFontName(face, buffer, 1024) <= 1024
+            nameLength > 0 && nameLength <= 1024
               ? heap.UTF8ToString(buffer, 1024)
               : ''
           const color = lib.FPDFPageObj_GetFillColor(
