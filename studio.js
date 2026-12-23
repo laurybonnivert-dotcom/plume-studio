@@ -12,6 +12,7 @@ import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
 import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
+import { checkPDF } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
 let cleanup = () => {}
@@ -1369,6 +1370,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   return save(src)
 }
 window.selftest = async () => {
+  await checkPDF({ read, render, tick })
   const cv = canvas(650, 150),
     x = cv.getContext('2d')
   x.fillStyle = 'white'
