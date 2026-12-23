@@ -5,6 +5,13 @@ const {
   desktopCapturer,
   session,
 } = require('electron')
+const testing = process.argv.includes('--plume-test')
+const testProfile = testing
+  ? require('fs').mkdtempSync(
+      require('path').join(require('os').tmpdir(), 'plume-profile-'),
+    )
+  : null
+if (testing) app.setPath('userData', testProfile)
 if (
   app.isPackaged &&
   !process.argv.includes('--plume-test') &&
@@ -26,6 +33,7 @@ app.whenReady().then(async () => {
       backgroundThrottling: !test,
     },
   })
+  require('./drafts').setup(w)
   require('./update-service')(w, test)
   app.on('second-instance', () => {
     if (!w.isDestroyed()) {
@@ -131,7 +139,9 @@ app.whenReady().then(async () => {
   }
 })
 app.on('window-all-closed', () => app.quit())
-ipcMain.handle('video', require('./video'))
+ipcMain.handle('video', (e, files, ...args) =>
+  require('./video')(e, files.map(require('./drafts').actual), ...args),
+)
 ipcMain.handle('word-print', async (_, html) => {
   const w = new BrowserWindow({
     show: false,
