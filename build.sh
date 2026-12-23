@@ -53,11 +53,11 @@ for field in CFBundleName CFBundleDisplayName; do plutil -replace $field -string
 mv "$dest/Contents/MacOS/Electron" "$dest/Contents/MacOS/Plume Studio"
 plutil -replace CFBundleExecutable -string "Plume Studio" "$pl"
 plutil -replace CFBundleIdentifier -string studio.plume.desktop "$pl"
-plutil -replace CFBundleShortVersionString -string 1.2.1 "$pl"
-plutil -replace CFBundleVersion -string 1.2.1 "$pl"
+plutil -replace CFBundleShortVersionString -string 1.3.0 "$pl"
+plutil -replace CFBundleVersion -string 1.3.0 "$pl"
 plutil -replace NSCameraUsageDescription -string 'Créer un PDF à partir de la photo prise.' "$pl"
 codesign --force --deep --sign - "$dest"
 codesign --verify --deep --strict "$dest"
-pkgbuild --component "$dest" --install-location /Applications --identifier studio.plume.desktop --version 1.2.1 dist/Plume-Studio-Mac-arm64.pkg
+pkgbuild --component "$dest" --install-location /Applications --identifier studio.plume.desktop --version 1.3.0 dist/Plume-Studio-Mac-arm64.pkg
 wait $pid
 (cd dist && shasum -a 256 Plume-Studio-Mac-arm64.pkg Plume-Studio-Windows-x64.exe >SHA256SUMS.txt)
