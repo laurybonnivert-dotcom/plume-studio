@@ -20,3 +20,9 @@ app/*
 !/setup.nsi
 !/README.md
 !/apercu.png
+
+!/word.js
+!/app/print.html
+!/.github/
+!/editor.js
+!/preview.js
