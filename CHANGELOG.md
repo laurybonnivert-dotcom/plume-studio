@@ -1,5 +1,14 @@
 # Historique
 
+## 1.2.1
+
+- Les aperçus des retouches d’image sont limités à 1 280 pixels sur le plus grand côté. L’export utilise la résolution demandée.
+- Les lots PDF et image affichent leur progression. Le bouton Annuler arrête le traitement après l’étape en cours.
+- Les outils de conversion libèrent la mémoire des pages traitées. Le tri et la suppression de pages sont optimisés.
+- La recherche ne ferme plus un outil contenant des fichiers. Le réglage des mises à jour se synchronise dès sa réactivation.
+
+Mac Apple Silicon et Windows x64. Les mises à jour disposent d’une signature Plume Studio. Les installateurs restent sans certificat de distribution Apple ou Microsoft.
+
 ## 1.2.0
 
 **Installez cette version une fois si vous utilisez la 1.0 ou la 1.1.** Les versions antérieures ne possèdent pas de programme de mise à jour.
