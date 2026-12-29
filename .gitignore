@@ -50,3 +50,4 @@ app/*
 !/editeur.png
 
 !/pdf-format.js
+!/pdf-pages.js

@@ -514,3 +514,44 @@ async function checkFormFormat({ pdf, read, render }) {
     'PASS formulaires visibles et modifiables en A4, A3 et Lettre sur pages droites et tournées',
   )
 }
+
+export async function checkDocumentCopy({ pdf, read }) {
+  const doc = await PDFDocument.create()
+  doc.setTitle('Titre du document')
+  doc.setAuthor('Mme Exemple')
+  doc.setSubject('Assemblage')
+  doc.addPage([300, 400])
+  doc.addPage([450, 600])
+  await doc.attach(new Uint8Array([5, 6, 7]), 'Annexe été.txt')
+  const file = new File([await doc.save()], 'test.pdf')
+  for (const order of ['1,2', '2,1', '2,2,1']) {
+    const [data] = await pdf(0, [file], [order])
+    const edited = await PDFDocument.load(data)
+    assert(
+      edited.getTitle() === 'Titre du document' &&
+        edited.getAuthor() === 'Mme Exemple' &&
+        edited.getSubject() === 'Assemblage',
+      'informations du document modifiées',
+    )
+    assert(
+      edited
+        .getPages()
+        .map((p) => (p.getWidth() === 300 ? 1 : 2))
+        .join() === order,
+      'ordre des pages incorrect',
+    )
+    const parsed = await read(new Blob([data]))
+    try {
+      const files = await parsed.getAttachments()
+      assert(
+        files?.['Annexe été.txt']?.content.join() === '5,6,7',
+        'annexe absente ou incomplète',
+      )
+    } finally {
+      await parsed.loadingTask.destroy()
+    }
+  }
+  console.log(
+    'PASS titre, auteur, sujet et pièce jointe après organisation et duplication',
+  )
+}

@@ -14,7 +14,14 @@ import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { checkPDF, fixture, checkWorkbench, checkLayout } from './pdf-tests'
+import { preserveDocument } from './pdf-pages'
+import {
+  checkPDF,
+  fixture,
+  checkWorkbench,
+  checkLayout,
+  checkDocumentCopy,
+} from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
 let cleanup = () => {}
@@ -1432,6 +1439,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       seq = ids.filter((x) => !removed.has(x))
     }
     if (!seq.length) throw Error('Gardez au moins une page.')
+    if (i === 0) preserveDocument(src, d)
     for (let offset = 0; offset < seq.length; offset += 32) {
       await tick(offset, seq.length)
       for (const page of await d.copyPages(src, seq.slice(offset, offset + 32)))
@@ -1617,6 +1625,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkDocumentCopy({ pdf, read })
   await checkLayout({ pdf, read, render })
   await checkPDF({ read, render, tick })
   const cv = canvas(650, 150),
@@ -1726,15 +1735,13 @@ window.selftest = async () => {
   pale.setSubject('Sujet à conserver')
   pale.addPage().drawText('Document')
   pale.addPage().drawText('Texte pâle', { color: rgb(0.95, 0.95, 0.95) })
-  pale
-    .addPage()
-    .drawRectangle({
-      x: 130,
-      y: 230,
-      width: 36,
-      height: 15,
-      color: rgb(0.97, 0.97, 0.97),
-    })
+  pale.addPage().drawRectangle({
+    x: 130,
+    y: 230,
+    width: 36,
+    height: 15,
+    color: rgb(0.97, 0.97, 0.97),
+  })
   pale.addPage()
   const paleFile = new File([await pale.save()], 'pale.pdf')
   const [cleaned] = await pdf(5, [paleFile], [])
