@@ -1,5 +1,18 @@
 # Historique
 
+## 1.4.1
+
+Cette version corrige les problèmes d’aperçu et d’export rencontrés pendant la vérification des 58 outils.
+
+- **PDF** — Une nouvelle découpe respecte le cadre visible. La rotation et le recadrage sont pris en compte pour les planches, les changements de format, les superpositions, les filigranes et les numéros de page. L’original et l’aperçu du résultat peuvent avoir des nombres de pages différents.
+- **Éditeur PDF** — Une confirmation protège les modifications quand vous retirez ou remplacez le document. Les champs dupliqués reçoivent des noms distincts. Les boutons Annuler et Rétablir suivent les changements de propriétés.
+- **Images** — L’aperçu reproduit les agrandissements dans la limite de 1 280 pixels. Les fichiers individuels ont un nom simplifié. La caméra s’arrête si vous quittez l’atelier avant la fin de la demande d’accès.
+- **Vidéos** — Une découpe après la fin du clip signale une erreur et préserve le fichier de destination. L’extraction audio indique si le clip est muet. Les positions et durées acceptent la virgule décimale.
+
+Dans **Mises à jour**, choisissez **Vérifier maintenant** ou laissez la recherche automatique active. Installateurs Mac Apple Silicon et Windows x64 sans certificat de distribution Apple ou Microsoft.
+
+Pour retirer une information confidentielle d’une copie PDF, utilisez **Masquer** dans l’éditeur avancé. Le recadrage conserve le contenu hors cadre dans le fichier.
+
 ## 1.4.0
 
 Ouvrez **Éditeur PDF avancé** depuis l’accueil ou l’onglet **PDF**.
