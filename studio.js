@@ -13,6 +13,7 @@ import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF } from './pdf-export'
+import { resizePage } from './pdf-format'
 import { checkPDF, fixture, checkWorkbench, checkLayout } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -366,14 +367,16 @@ function openTool(i, title, ic, resume = false) {
     version = 0,
     timer,
     selected = 0
-  let dirty = false,
+  let pdfPage,
+    orderReady,
+    dirty = false,
     saveTimer,
     restoring = false
   const flush = () => {
     clearTimeout(saveTimer)
     if (!dirty || restoring || !pick.isConnected) return
     try {
-      const ok = storeDraft(draftKey, files, inputs, saved, selected)
+      const ok = storeDraft(draftKey, files, inputs, saved, selected, pdfPage)
       saveLabel.textContent = ok
         ? '✓ Brouillon enregistré sur cet appareil'
         : 'Brouillon en mémoire pour cette session'
@@ -421,8 +424,15 @@ function openTool(i, title, ic, resume = false) {
     before()
     before = () => {}
     resetOutput()
+    if (isGrid) {
+      orderReady = null
+      inputs[0].disabled = true
+      // An empty saved order means all pages, even if the user leaves during loading.
+      if (!restore) inputs[0].value = ''
+    }
     if (!restore) {
       saved.length = 0
+      pdfPage = undefined
       change()
     }
     $('#files').replaceChildren()
@@ -477,6 +487,11 @@ function openTool(i, title, ic, resume = false) {
           doc,
           stage,
           objects: saved,
+          initialPage: pdfPage,
+          onPage: (n) => {
+            pdfPage = n
+            change()
+          },
           read,
           render,
           draw,
@@ -488,7 +503,22 @@ function openTool(i, title, ic, resume = false) {
         return
       }
       if (isEditor || isGrid) {
-        const doc = await read(f)
+        if (isGrid) {
+          msg('Lecture de la liste des pages…')
+          orderReady = read(f).then((doc) => {
+            if (seq === generation) {
+              if (!restore || !inputs[0].value.trim())
+                inputs[0].value = Array.from(
+                  { length: doc.numPages },
+                  (_, n) => n + 1,
+                ).join(', ')
+              inputs[0].disabled = false
+              msg('')
+            }
+            return doc
+          })
+        }
+        const doc = await (isGrid ? orderReady : read(f))
         if (seq !== generation) {
           doc.loadingTask?.destroy()
           return
@@ -692,6 +722,7 @@ function openTool(i, title, ic, resume = false) {
         saved.push(...d.notes)
         files = d.files.slice()
         selected = d.selected || 0
+        pdfPage = d.pdfPage
         saveLabel.textContent = 'Brouillon restauré'
         display(true)
       })
@@ -710,7 +741,7 @@ function openTool(i, title, ic, resume = false) {
   }
   run.onclick = () => processFiles(false)
   async function processFiles(sample) {
-    if (busy) return
+    if (busy || restoring || !pick.isConnected) return
     busy = true
     clearTimeout(timer)
     resetOutput()
@@ -736,6 +767,10 @@ function openTool(i, title, ic, resume = false) {
     try {
       if (!files.length && !(tab === 0 && i === 27))
         throw Error('Ajoutez un fichier.')
+      if (isGrid) {
+        await orderReady
+        await tick()
+      }
       const v = inputs.map((x) => x.value.trim())
       if (tab === 2 && !sample) {
         msg(await nativePDF.video(files, i, v, false))
@@ -1098,6 +1133,23 @@ function layout(page) {
     embed: (doc) => doc.embedPage(page, { left, bottom, right, top }, matrix),
   }
 }
+// Keep attachment names distinct on case-insensitive Mac and Windows volumes.
+function attachmentName(raw, used) {
+  let name =
+    raw
+      .normalize('NFC')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .replace(/[. ]+$/g, '') || 'pièce jointe'
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name))
+    name = '_' + name
+  const dot = name.lastIndexOf('.')
+  const stem = dot > 0 ? name.slice(0, dot) : name
+  const ext = dot > 0 ? name.slice(dot) : ''
+  for (let i = 2; used.has(name.toLowerCase()); i++)
+    name = stem + ' (' + i + ')' + ext
+  used.add(name.toLowerCase())
+  return name
+}
 async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 30) return exportPDF(fs[0], saved, { read, render, tick })
   const d = await PDF.create(),
@@ -1146,10 +1198,11 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       worker = i === 25 ? await ocr() : null
     try {
       if (i === 9) {
+        const used = new Set()
         for (const [k, file] of Object.entries(
           (await doc.getAttachments()) || {},
         ))
-          z.file(k.replace(/[\\/:]/g, '_'), file.content)
+          z.file(attachmentName(k, used), file.content)
         return await pack(z)
       }
       let imgNo = 0
@@ -1339,17 +1392,17 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       pages[k].setRotation(
         degrees((pages[k].getRotation().angle + Number(b)) % 360),
       )
-  if (i === 10 || i === 19) {
-    const count = i === 10 ? +a : 1,
+  if (i === 19) {
+    for (const k of ids) {
+      await tick(k, n)
+      resizePage(pages[k], layout(pages[k]), a)
+    }
+    return [await src.save({ updateFieldAppearances: false }), 'Plume.pdf']
+  }
+  if (i === 10) {
+    const count = +a,
       cols = count === 2 ? 2 : Math.sqrt(count),
-      [w, h] =
-        count === 2
-          ? [842, 595]
-          : a === 'A3'
-            ? [842, 1191]
-            : a === 'Lettre'
-              ? [612, 792]
-              : [595, 842]
+      [w, h] = count === 2 ? [842, 595] : [595, 842]
     let sheet
     for (const k of ids) {
       await tick(k, n)
@@ -1519,6 +1572,36 @@ window.selftest = async () => {
   d.addPage()
   await d.attach(new Uint8Array([1, 2]), 'piece.txt')
   const f = new File([await d.save()], 'test.pdf')
+  const attachments = await PDF.create()
+  attachments.addPage()
+  const names = [
+    'note:1.txt',
+    'note_1.txt',
+    'NOTE_1.TXT',
+    'note_1 (2).txt',
+    'CON.txt',
+  ]
+  for (const [index, name] of names.entries())
+    await attachments.attach(new Uint8Array([index + 1]), name)
+  const [packed] = await pdf(
+    9,
+    [new File([await attachments.save()], 'test.pdf')],
+    [],
+  )
+  const zip = await Zip.loadAsync(packed)
+  const keys = Object.keys(zip.files)
+  const values = await Promise.all(
+    keys.map(async (k) => (await zip.file(k).async('uint8array'))[0]),
+  )
+  if (
+    new Set(keys.map((k) => k.toLowerCase())).size !== names.length ||
+    values.sort().join() !== '1,2,3,4,5' ||
+    keys.includes('CON.txt')
+  )
+    throw Error('Pièce jointe perdue ou écrasée')
+  console.log(
+    'PASS cinq pièces jointes aux noms ambigus et vérification de leur contenu',
+  )
   let errors = 0
   for (const t of [0, 1, 2]) {
     home(t)
@@ -1639,6 +1722,15 @@ window.selftest = async () => {
   home(0)
   openTool(0, 'Organiser les pages')
   $('#pick').addFiles([f])
+  await $('#run').onclick()
+  const immediate = await PDF.load(
+    await (await fetch($('#out a').href)).arrayBuffer(),
+  )
+  if (immediate.getPageCount() !== 3)
+    throw Error('Export lancé avant lecture des pages incomplet')
+  console.log(
+    'PASS export immédiat des trois pages sans attendre les vignettes',
+  )
   await waitUntil(
     () => document.querySelectorAll('.sheets img[src]').length === 3,
     'Vignettes absentes',

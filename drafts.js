@@ -12,11 +12,12 @@ export function clearDraft(key) {
   }
   return ok
 }
-export function storeDraft(key, files, fields, notes, selected) {
+export function storeDraft(key, files, fields, notes, selected, pdfPage) {
   const data = {
     values: fields.map((f) => f.value),
     notes: structuredClone(notes),
     selected,
+    pdfPage,
     time: Date.now(),
   }
   memory.set(key, { ...data, files: files.slice() })

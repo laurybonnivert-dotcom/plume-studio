@@ -328,6 +328,7 @@ export async function checkWorkbench() {
 }
 
 export async function checkLayout({ pdf, read, render }) {
+  await checkFormFormat({ pdf, read, render })
   const d = await PDFDocument.create()
   for (const angle of [0, 90, 180, 270]) {
     const page = d.addPage([300, 400])
@@ -405,5 +406,91 @@ export async function checkLayout({ pdf, read, render }) {
   await nums.loadingTask.destroy()
   console.log(
     'PASS découpe, numéros, redimensionnement et planche pour quatre rotations',
+  )
+}
+
+async function checkFormFormat({ pdf, read, render }) {
+  const source = await PDFDocument.create()
+  const form = source.getForm()
+  const first = source.addPage([300, 400])
+  first.drawText('Document', { x: 40, y: 350, size: 15 })
+  const client = form.createTextField('Client')
+  client.addToPage(first, { x: 45, y: 200, width: 150, height: 32 })
+  client.setText('Bonjour Plume')
+  const second = source.addPage([400, 600])
+  second.setCropBox(40, 70, 300, 450)
+  second.setRotation(degrees(90))
+  const consent = form.createCheckBox('Accord')
+  consent.addToPage(second, { x: 100, y: 120, width: 24, height: 24 })
+  consent.check()
+  const f = new File([await source.save()], 'formulaire.pdf')
+  for (const [format, w, h] of [
+    ['A4', 595, 842],
+    ['A3', 842, 1191],
+    ['Lettre', 612, 792],
+  ]) {
+    const [data] = await pdf(19, [f], [format])
+    const modified = await PDFDocument.load(data)
+    const fields = modified.getForm()
+    assert(
+      fields.getFields().length === 2,
+      'champs perdus après conversion ' + format,
+    )
+    assert(
+      fields.getTextField('Client').getText() === 'Bonjour Plume' &&
+        fields.getCheckBox('Accord').isChecked(),
+      'valeurs perdues',
+    )
+    const doc = await read(new Blob([data]))
+    try {
+      const names = await doc.getFieldObjects()
+      assert(names?.Client && names?.Accord, 'formulaire illisible')
+      for (const n of [1, 2]) {
+        const pg = await doc.getPage(n)
+        const vp = pg.getViewport({ scale: 1 })
+        assert(vp.width === w && vp.height === h, 'dimensions du formulaire')
+        const widget = (await pg.getAnnotations()).find(
+          (a) => a.subtype === 'Widget',
+        )
+        assert(widget, 'champ absent de la page ' + n)
+        const [x0, y0, x1, y1] = vp.convertToViewportRectangle(widget.rect)
+        const scale = Math.min(
+          w / (n === 1 ? 300 : 450),
+          h / (n === 1 ? 400 : 300),
+        )
+        const x = w / 2 + scale * (n === 1 ? 120 - 150 : 132 - 70 - 225)
+        const y = h / 2 + scale * (n === 1 ? 200 - 216 : 112 - 40 - 150)
+        assert(
+          Math.abs((x0 + x1) / 2 - x) < 1 && Math.abs((y0 + y1) / 2 - y) < 1,
+          'position du champ ' + n,
+        )
+        const c = await render(doc, n, 1)
+        const pixels = c
+          .getContext('2d')
+          .getImageData(
+            Math.min(x0, x1) + 5,
+            Math.min(y0, y1) + 5,
+            Math.abs(x0 - x1) - 10,
+            Math.abs(y0 - y1) - 10,
+          ).data
+        assert(
+          pixels.some((v, i) => i % 4 === 0 && v < 128),
+          'valeur du champ invisible ' + n,
+        )
+      }
+    } finally {
+      await doc.loadingTask.destroy()
+    }
+    fields.getTextField('Client').setText('Après')
+    fields.getCheckBox('Accord').uncheck()
+    const checked = (await PDFDocument.load(await modified.save())).getForm()
+    assert(
+      checked.getTextField('Client').getText() === 'Après' &&
+        !checked.getCheckBox('Accord').isChecked(),
+      'édition après conversion',
+    )
+  }
+  console.log(
+    'PASS formulaires visibles et modifiables en A4, A3 et Lettre sur pages droites et tournées',
   )
 }

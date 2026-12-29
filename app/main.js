@@ -220,9 +220,18 @@ app.whenReady().then(async () => {
         await choose(sample)
         await run('workbenchCheck()')
         fs.writeFileSync('pdf-screen.png', (await wc.capturePage()).toPNG())
+        await run("document.querySelector('.wb [data-act=next]').onclick()")
+        await waitInPage(
+          "document.querySelector('.wb-page').value==='2'&&document.querySelector('#out a')",
+        )
         await run("document.querySelector('#back').click()")
         await wc.loadFile(__dirname + '/index.html')
         await run(`document.querySelector('[data-tool="0-30"]').click()`)
+        await waitInPage(
+          "document.querySelector('.wb-paper canvas')?.style.visibility==='visible' && document.querySelector('.wb-page').value==='2'",
+        )
+        console.log('PASS reprise de la page 2 après rechargement du brouillon')
+        await run("document.querySelector('.wb [data-act=prev]').onclick()")
         await waitInPage(
           "document.querySelector('.wb-paper canvas')?.style.visibility==='visible' && document.querySelectorAll('.wb-list button').length===5 && document.querySelector('.wb-list').textContent.includes('13 700 euros')",
         )
