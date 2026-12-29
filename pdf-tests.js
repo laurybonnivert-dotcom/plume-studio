@@ -63,6 +63,15 @@ export async function checkPDF(api) {
   }
   const edits = [
     { ...original, text: '13 700 euros', w: 150, h: 20 },
+    {
+      ...base,
+      kind: 'text',
+      x: 40,
+      y: 480,
+      text: '«\u202f1\u202f234,56 €\u202f»',
+      size: 15,
+      font: 'Helvetica',
+    },
     { ...base, kind: 'highlight', color: '#ffdd23' },
     { ...base, kind: 'rect', x: 200 },
     {
@@ -118,6 +127,11 @@ export async function checkPDF(api) {
       strings.includes('sentier'),
     'remplacement effectif',
   )
+  assert(
+    strings.includes('« 1 234,56 € »'),
+    'espaces fines et prix en français',
+  )
+  console.log('PASS espaces fines insécables et montant en euros')
   const cv = await api.render(doc, 2, 1)
   const rgba = cv.getContext('2d').getImageData(90, 130, 1, 1).data
   assert(
@@ -288,6 +302,12 @@ export async function checkWorkbench() {
   set('y', 412)
   await act('next')
   assert($('.wb-page').value === '2', 'navigation')
+  await $('#run').onclick()
+  assert(
+    $('#out input')?.value === '2' && $('#out canvas'),
+    'aperçu de la page courante',
+  )
+  console.log('PASS aperçu du résultat sur la page courante')
   await act('prev')
   assert(
     document.querySelectorAll('.wb-list button').length === 5,

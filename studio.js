@@ -12,7 +12,7 @@ import { wordPage, writeWord, wordToPdf } from './word'
 import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
-import { exportPDF } from './pdf-export'
+import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
 import { checkPDF, fixture, checkWorkbench, checkLayout } from './pdf-tests'
 import { workspace } from './workspace'
@@ -840,7 +840,14 @@ function openTool(i, title, ic, resume = false) {
       show()
       const seq = version
       try {
-        const close = await inspect(host, result, name, read, render)
+        const close = await inspect(
+          host,
+          result,
+          name,
+          read,
+          render,
+          !tab && i === 30 ? pdfPage : 1,
+        )
         if (seq !== version) close()
         else after = close
       } catch {
@@ -1492,7 +1499,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
             rotate: degrees(angle),
           })
       else
-        pg.drawText(t, {
+        pg.drawText(standardText(t), {
           x,
           y,
           size: check(u, 300),
@@ -1529,7 +1536,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       const view = layout(pg),
         { width: w, height: h, angle } = view
       if (i === 13)
-        pg.drawText(a, {
+        pg.drawText(standardText(a), {
           ...view.point(w * 0.15, h * 0.32),
           rotate: degrees(angle + 35),
           size: Math.min(56, w / Math.max(a.length, 1)),
