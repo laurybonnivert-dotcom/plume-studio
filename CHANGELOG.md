@@ -1,5 +1,18 @@
 # Historique
 
+## 1.4.2
+
+Cette version corrige quatre problèmes PDF signalés en 1.4.1.
+
+- **Organiser les pages** attend la lecture de la liste complète avant d’exporter. Vous pouvez lancer l’aperçu dès l’ouverture du PDF, sans attendre toutes les vignettes.
+- **Format de page** conserve les champs de formulaire PDF standard et leurs valeurs. Les tests vérifient que le texte et les cases à cocher restent visibles et modifiables en A4, A3 et Lettre, y compris sur une page tournée ou recadrée.
+- **Pièces jointes** garde les fichiers dont les noms deviennent identiques dans le ZIP. Les copies reçoivent un suffixe comme `(2)` avant l’extension.
+- **Éditeur PDF avancé** rouvre le brouillon sur la dernière page consultée. Les anciens brouillons sans numéro de page restent compatibles et s’ouvrent à la première page.
+
+Si un ancien export est incomplet, refaites-le à partir du PDF d’origine. La mise à jour ne modifie pas les fichiers déjà exportés.
+
+Pour mettre à jour Plume Studio, utilisez **Mises à jour → Vérifier maintenant** ou laissez la recherche automatique activée. Les installateurs Mac Apple Silicon et Windows x64 sont fournis sans certificat de distribution Apple ou Microsoft.
+
 ## 1.4.1
 
 Cette version corrige les problèmes d’aperçu et d’export rencontrés pendant la vérification des 58 outils.
