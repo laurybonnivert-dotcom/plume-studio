@@ -100,6 +100,32 @@ run(ffmpeg, [
   }
   try {
     const assert = require('node:assert/strict')
+    id = 2
+    for (const preview of [true, false]) {
+      const output = await video(null, [silent], id, ['1', '1'], preview)
+      const data = preview
+        ? output.data
+        : fs.readFileSync(output.slice('Enregistré dans '.length))
+      const pixels = run(
+        ffmpeg,
+        [
+          '-v',
+          'error',
+          '-i',
+          'pipe:0',
+          '-frames:v',
+          '1',
+          '-pix_fmt',
+          'rgb24',
+          '-f',
+          'rawvideo',
+          '-',
+        ],
+        { input: data },
+      )
+      assert.equal(pixels.length, 2 * 2 * 3)
+    }
+    console.log('PASS recadrage vidéo à 1 % en aperçu et export')
     id = 0
     const existing = path.join(tmp, '0Plume.mp4')
     const before = fs.readFileSync(existing)

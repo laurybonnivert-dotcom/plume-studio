@@ -900,6 +900,7 @@ const blob = (c, fmt = 'png', q = 0.92) =>
     ),
   )
 const check = (x, max = 10000, min = 1) => {
+  if (typeof x === 'string') x = x.trim().replace(',', '.')
   if (!Number.isFinite(+x) || +x < min || +x > max)
     throw Error('Valeur attendue entre ' + min + ' et ' + max)
   return +x
@@ -1682,6 +1683,17 @@ window.selftest = async () => {
     delete devices.getUserMedia
     camera.getTracks().forEach((track) => track.stop())
   }
+  for (const preview of [true, false]) {
+    const [cropped] = await images(3, [im], ['85,5', '80'], preview)
+    const decoded = await createImageBitmap(cropped)
+    if (decoded.width !== 556 || decoded.height !== 120)
+      throw Error('Pourcentage de recadrage avec virgule')
+    decoded.close()
+    const [jpeg] = await images(1, [im], ['70,5'], preview)
+    if (jpeg.type !== 'image/jpeg' || !jpeg.size)
+      throw Error('Qualité avec virgule')
+  }
+  console.log('PASS pourcentages décimaux dans les aperçus et exports image')
   const [enlarged] = await images(2, [im], ['975'], true)
   const resized = await createImageBitmap(enlarged)
   if (resized.width !== 975 || resized.height !== 225)
