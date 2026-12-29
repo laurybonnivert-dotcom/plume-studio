@@ -11,7 +11,7 @@ import * as js from 'pdfjs-dist/legacy/build/pdf.mjs'
 import Zip from 'jszip'
 import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
-import { inspect, picture } from './preview'
+import { inspect, picture, decodeText } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
@@ -1183,14 +1183,20 @@ async function letter(d, txt) {
   const font = d.embedStandardFont('Helvetica'),
     allowed = new Set(font.getCharacterSet())
   const normalized = standardText(txt)
-  // Use Chromium's shaped text and embedded font subsets outside WinAnsi.
+  // Keep tab stops and space-aligned columns in a fixed-width layout.
+  const columns = /\t| {2,}|^ /m.test(txt)
   if (
+    columns ||
     Array.from(normalized).some(
       (ch) => !(/\s/.test(ch) || allowed.has(ch.codePointAt(0))),
     )
   ) {
     const block = document.createElement('div')
     block.style.whiteSpace = 'pre-wrap'
+    if (columns) {
+      block.style.fontFamily = 'monospace, "Noto Sans JP"'
+      block.style.tabSize = '8'
+    }
     block.textContent = normalized
     const rendered = await PDF.load(await nativePDF.printWord(block.outerHTML))
     for (const page of await d.copyPages(rendered, rendered.getPageIndices()))
@@ -1325,7 +1331,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       await tick(k, fs.length, 'Fichier')
       if (/\.docx$/i.test(file.name))
         return [await wordToPdf(file), 'Plume.pdf']
-      else if (/\.txt$/i.test(file.name)) await letter(d, await file.text())
+      else if (/\.txt$/i.test(file.name))
+        await letter(d, await decodeText(file))
       else {
         const im = await createImageBitmap(file),
           cv = canvas(im.width, im.height)

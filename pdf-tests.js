@@ -1247,4 +1247,40 @@ export async function check146({ pdf, read, images }) {
     'nom de pièce jointe',
   )
   console.log('PASS extension de la pièce jointe distincte du libellé PDF')
+  const txtItems = async (data) => {
+    const [out] = await pdf(21, [new File([data], 'colonnes.txt')], [])
+    const parsed = await read(wrap(out))
+    try {
+      return (await (await parsed.getPage(1)).getTextContent()).items
+    } finally {
+      await parsed.destroy()
+    }
+  }
+  const columns = await txtItems('Nom\tPrix\rABC     350\r\nXY\t200')
+  const positions = columns
+    .filter((item) => ['Prix', '350', '200'].includes(item.str))
+    .map((item) => item.transform)
+  assert(
+    positions.length === 3 &&
+      positions.every((t) => Math.abs(t[4] - positions[0][4]) < 1) &&
+      positions[2][5] < positions[1][5] &&
+      positions[1][5] < positions[0][5],
+    'espaces, tabulations et retours',
+  )
+  for (const txt of [
+    'Café €',
+    new Uint8Array([67, 97, 102, 233, 32, 128]),
+    new Uint8Array([255, 254, 67, 0, 97, 0, 102, 0, 233, 0, 32, 0, 172, 32]),
+  ]) {
+    assert(
+      (await txtItems(txt))
+        .map((it) => it.str)
+        .join('')
+        .includes('Café €'),
+      'encodage TXT',
+    )
+  }
+  console.log(
+    'PASS colonnes TXT, retours CR et CRLF, UTF-8, UTF-16 et Windows-1252',
+  )
 }
