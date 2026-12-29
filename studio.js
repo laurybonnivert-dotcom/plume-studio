@@ -13,6 +13,7 @@ import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF } from './pdf-export'
+import { resizePage } from './pdf-format'
 import { checkPDF, fixture, checkWorkbench, checkLayout } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -1391,17 +1392,17 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       pages[k].setRotation(
         degrees((pages[k].getRotation().angle + Number(b)) % 360),
       )
-  if (i === 10 || i === 19) {
-    const count = i === 10 ? +a : 1,
+  if (i === 19) {
+    for (const k of ids) {
+      await tick(k, n)
+      resizePage(pages[k], layout(pages[k]), a)
+    }
+    return [await src.save({ updateFieldAppearances: false }), 'Plume.pdf']
+  }
+  if (i === 10) {
+    const count = +a,
       cols = count === 2 ? 2 : Math.sqrt(count),
-      [w, h] =
-        count === 2
-          ? [842, 595]
-          : a === 'A3'
-            ? [842, 1191]
-            : a === 'Lettre'
-              ? [612, 792]
-              : [595, 842]
+      [w, h] = count === 2 ? [842, 595] : [595, 842]
     let sheet
     for (const k of ids) {
       await tick(k, n)
