@@ -1,4 +1,4 @@
-# Plume Studio 1.4.3
+# Plume Studio 1.4.4
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -54,19 +54,23 @@ Si la mention **Brouillon en mémoire pour cette session** apparaît, les change
 
 Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les paramètres. Pour les PDF, cliquez sur **Aperçu du résultat** puis sur **Enregistrer**. Cliquez sur une page pour l’agrandir. Les vignettes de l’outil Organiser permettent de déplacer, dupliquer et retirer des pages. Utilisez Ctrl Z ou ⌘ Z pour annuler et Ctrl Y ou ⌘ Maj Z pour rétablir les modifications de l’ordre des pages.
 
-**Organiser les pages** attend que la liste des pages soit prête avant de créer le résultat. Vous pouvez lancer l’export pendant le chargement des vignettes. Le résultat conserve les propriétés du PDF et ses pièces jointes. Vérifiez donc aussi les annexes avant de partager un document réorganisé.
+**Organiser les pages** attend que la liste des pages soit prête avant de créer le résultat. Vous pouvez lancer l’export pendant le chargement des vignettes. Le résultat conserve les propriétés du PDF, ses pièces jointes et les signets des pages gardées. Les liens internes suivent le nouvel ordre. Un lien vers une page écartée est retiré. Si la destination est dupliquée, le lien pointe vers sa première occurrence. Vérifiez donc aussi les annexes avant de partager un document réorganisé.
 
 **Formulaires PDF.** Les champs de texte et cases à cocher standard restent modifiables après une fusion, une extraction, une réorganisation, un changement de format (A4, A3 ou Lettre) ou une mise en planche (2, 4 ou 9 pages). Les noms identiques de documents différents reçoivent un suffixe pour éviter qu’une modification se propage à un autre champ. Vérifiez les formulaires complexes dans votre lecteur habituel. Les tests ne couvrent pas les formulaires dynamiques XFA ni les scripts de calcul.
 
-**Métadonnées** affiche le titre, l’auteur et le sujet du PDF. Seules les valeurs que vous modifiez sont remplacées. Pour effacer une valeur, videz le champ.
+**Métadonnées** affiche le titre, l’auteur et le sujet du PDF. Seules les valeurs que vous modifiez sont remplacées. Pour effacer une valeur, videz le champ. Si un bloc XMP est présent, Plume y répercute les modifications. Si Plume ne peut pas lire ce bloc, l’export des modifications est interrompu.
+
+**Documents sensibles.** Si vous avez supprimé des pages liées ou modifié un auteur dans une version antérieure à la 1.4.4, recréez les exports concernés depuis les originaux. La mise à jour ne modifie aucun fichier déjà enregistré. Les propriétés personnalisées, les annotations et les pièces jointes peuvent aussi contenir des informations personnelles.
+
+**Pages par feuille** conserve les notes de l’outil Annoter sur les grilles de 2, 4 et 9 pages. La conservation de toutes les autres annotations créées dans des logiciels tiers n’est pas garantie.
 
 **Retirer les pages blanches** conserve les pages qui présentent du texte, une annotation ou des pixels non blancs à la résolution de détection. Pour les scans avec un fond légèrement gris, utilisez **Organiser les pages** afin de choisir les feuilles à supprimer.
 
 Dans **Pièces jointes**, si deux noms deviennent identiques, le ZIP conserve les deux contenus sous des noms distincts, par exemple `note_1.txt` et `note_1 (2).txt`.
 
-Les réglages numériques des images acceptent la virgule ou le point, par exemple 85,5 % pour un recadrage. Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
+Les réglages numériques des images acceptent la virgule ou le point, par exemple 85,5 % pour un recadrage. Le recadrage conserve des pixels entiers. S’il faut retirer un nombre impair de pixels, le pixel supplémentaire est retiré à droite ou en bas. Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
 
-Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips. Les durées et positions acceptent la virgule ou le point, par exemple 2,5 secondes. Le recadrage vidéo conserve une largeur et une hauteur paires de deux pixels minimum.
+Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips. Les durées et positions acceptent la virgule ou le point, par exemple 2,5 secondes. Les clips sont ajustés selon leurs proportions d’affichage, même pour des pixels non carrés. Pour extraire la dernière image, choisissez une position strictement inférieure à la durée du clip. Le recadrage vidéo conserve une largeur et une hauteur paires de deux pixels minimum.
 
 ![Comparaison d’un extrait avant et après passage en noir et blanc](comparaison.png)
 
