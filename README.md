@@ -1,4 +1,4 @@
-# Plume Studio 1.4.5
+# Plume Studio 1.4.6
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -58,7 +58,9 @@ Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les para
 
 **Trier les pages**, **Supprimer des pages** et **Retirer les pages blanches** conservent les propriétés, les pièces jointes et les signets des pages gardées. Vérifiez les annexes avant de transmettre vos documents. **Rotation** applique l’angle une seule fois à chaque page, même si deux plages se chevauchent. Pour **Numéroter**, choisissez un entier de 0 à 99 999.
 
-**Superposer** conserve les champs de formulaire standard et les notes du deuxième PDF, même s’ils sont les seuls éléments de la page. Pour positionner du texte, une note ou un champ, vous pouvez saisir 20,5 ou 20.5 dans les coordonnées.
+**Fusionner** et **Dossier de candidature** reprennent les signets des documents et leurs pièces jointes intégrées. Avant d’envoyer un dossier, vérifiez les annexes. Pour retrouver les annexes omises lors d’une fusion réalisée avant la version 1.4.6, recréez le fichier à partir des originaux.
+
+**Superposer** associe les pages dans l’ordre. Utilisez deux PDF de même longueur ou placez en deuxième position une page unique à répéter. L’outil conserve les champs de formulaire standard et les notes du deuxième PDF, même s’ils sont les seuls éléments de la page. Pour positionner du texte, une note ou un champ, saisissez un numéro de page entier. Vous pouvez saisir 20,5 ou 20.5 dans les coordonnées.
 
 **Formulaires PDF.** Les champs de texte et cases à cocher standard restent modifiables après une fusion, une extraction, une réorganisation, un changement de format (A4, A3 ou Lettre) ou une mise en planche (2, 4 ou 9 pages). Les noms identiques de documents différents reçoivent un suffixe pour éviter qu’une modification se propage à un autre champ. Vérifiez les formulaires complexes dans votre lecteur habituel. Les tests ne couvrent pas les formulaires dynamiques XFA ni les scripts de calcul.
 
@@ -70,13 +72,19 @@ Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les para
 
 **Retirer les pages blanches** conserve les pages qui présentent du texte, une annotation ou des pixels non blancs à la résolution de détection. Pour les scans avec un fond légèrement gris, utilisez **Organiser les pages** afin de choisir les feuilles à supprimer.
 
-Dans **Pièces jointes**, si deux noms deviennent identiques, le ZIP conserve les deux contenus sous des noms distincts, par exemple `note_1.txt` et `note_1 (2).txt`.
+**Pièces jointes** utilise le nom du fichier et son extension, même si le PDF lui donne un autre libellé. Si deux noms deviennent identiques, le ZIP conserve les deux contenus sous des noms distincts, par exemple `note_1.txt` et `note_1 (2).txt`.
 
 **Convertir en PDF** et **Dossier de candidature** utilisent les polices locales pour les noms internationaux, dont Noto Sans JP fournie avec l’application. Le rendu de certaines écritures dépend des polices disponibles. Dans un PDF consultable, le symbole € reste dans la couche de texte si l’OCR l’a reconnu.
+
+Pour les **TXT**, la conversion en PDF garde les espaces, les tabulations et les retours à la ligne. Les lignes trop longues se poursuivent à la ligne suivante. Plume lit les fichiers UTF-8 et les fichiers UTF-16 avec marque d’encodage. Si le texte sans marque est invalide en UTF-8, Plume essaie Windows-1252.
+
+Dans **Images**, le traitement d’un GIF animé produit une image fixe à partir de la première image. Conservez l’original si vous souhaitez garder l’animation.
 
 Les réglages numériques des images acceptent la virgule ou le point, par exemple 85,5 % pour un recadrage. Le flou prolonge les couleurs des bords pour éviter les halos transparents. Le recadrage conserve des pixels entiers. S’il faut retirer un nombre impair de pixels, le pixel supplémentaire est retiré à droite ou en bas. Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
 
 Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips. Les durées et positions acceptent la virgule ou le point, par exemple 2,5 secondes. Les clips sont ajustés selon leurs proportions d’affichage, même pour des pixels non carrés. Les captures PNG et les GIF conservent aussi ces proportions. L’extraction sélectionne l’image affichée au moment demandé. Pour extraire la dernière image, choisissez une position strictement inférieure à la durée du clip. Une vidéo doit contenir une piste d’image pour les effets visuels. **Extraire le son** accepte aussi les MP4 qui contiennent uniquement de l’audio.
+
+**Démarrer à cette position** reprend le temps du lecteur sans l’arrondir au centième de seconde. **Découper** et **Créer un GIF** commencent sur l’image affichée à cet instant. La durée des extraits très courts dépend de la cadence de sortie, notamment pour les GIF à 12 images par seconde. **Vitesse** ajuste la cadence au facteur choisi.
 
 **Redimensionner une vidéo** indique la largeur de sortie avant l’export. Une largeur impaire est arrondie au nombre pair supérieur. Ainsi, 321 pixels donnent 322 pixels. Le recadrage vidéo conserve une largeur et une hauteur paires de deux pixels minimum.
 

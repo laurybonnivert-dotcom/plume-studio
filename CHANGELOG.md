@@ -1,5 +1,33 @@
 # Historique
 
+## 1.4.6
+
+Plume Studio 1.4.6 corrige les sept problèmes reproduits en 1.4.5 et apporte quatre améliorations pour les images et les textes.
+
+### PDF
+
+- **Fusionner** et **Dossier de candidature** conservent les signets et les pièces jointes intégrées aux PDF. Vérifiez les annexes avant de partager un document.
+- **Superposer** associe les pages dans l’ordre. Le deuxième PDF doit avoir autant de pages que le premier ou une seule page à répéter. Les autres combinaisons sont refusées pour éviter de perdre ou de répéter des informations.
+- **Extraire les pièces jointes** utilise le nom et l’extension du fichier quand son libellé est différent. Le ZIP distingue les homonymes.
+- **Ajouter du texte**, **Annoter** et **Champ de formulaire** demandent un numéro de page entier. Les coordonnées acceptent toujours les décimales.
+
+### Vidéos
+
+- **Vitesse** ajuste aussi la cadence. Un clip de trois secondes à deux images par seconde dure désormais six secondes à × 0,5 et une seconde et demie à × 2.
+- **Démarrer à cette position** garde la valeur du lecteur sans l’arrondir au centième de seconde.
+- **Découper** et **Créer un GIF** prennent en compte l’image déjà affichée au début de l’extrait, y compris la dernière du clip. La durée reste limitée par la précision d’une image, notamment pour les GIF à 12 images par seconde.
+
+### Images et textes
+
+- L’onglet **Images** prévient avant le traitement d’un GIF que seule la première image d’une animation sera conservée.
+- **Flouter** traite les grands panoramas par zones. L’export a été vérifié sur une image de 32 000 × 24 pixels.
+- La conversion des **TXT** conserve les tabulations, les espaces répétés et les retours à la ligne, y compris les retours chariot seuls.
+- L’aperçu et la conversion des **TXT** lisent l’UTF-8 et l’UTF-16 avec marque d’encodage. Si le texte sans marque n’est pas en UTF-8 valide, Plume utilise Windows-1252.
+
+Pour récupérer un contenu manquant dans un ancien export, recommencez depuis vos fichiers d’origine.
+
+La recherche automatique ou **Mises à jour → Vérifier maintenant** permet de trouver la version stable. Les installateurs Mac Apple Silicon et Windows x64 sont fournis sans certificat de distribution Apple ou Microsoft.
+
 ## 1.4.5
 
 Plume Studio 1.4.5 corrige les neuf problèmes reproduits sur la version 1.4.4 et améliore trois saisies.
