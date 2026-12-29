@@ -1,5 +1,27 @@
 # Historique
 
+## 1.4.4
+
+Cette version corrige les huit problèmes reproduits pendant la vérification de Plume Studio 1.4.3.
+
+### Documents PDF
+
+- **Liens internes** — Les liens suivent le nouvel ordre des pages. Si la page ciblée est écartée, le lien est supprimé pour éviter de réintroduire son contenu dans le fichier.
+- **Métadonnées** — Les modifications du titre, de l’auteur et du sujet sont répercutées dans les propriétés classiques et dans le bloc XMP existant. Si ce bloc est illisible, Plume interrompt la modification.
+- **Organiser les pages** — Les signets suivent les pages conservées.
+- **Pages par feuille** — Les notes créées avec Annoter conservent leur texte et leur position sur les planches de 2, 4 et 9 pages, y compris après rotation.
+- **Convertir en PDF** — Les accents français encodés séparément des lettres sont recomposés lors de la conversion d’un fichier TXT.
+
+### Images et vidéos
+
+- **Recadrer une image** — Le recadrage respecte les pixels entiers, même quand la largeur ou la hauteur conservée est impaire.
+- **Assembler des vidéos** — Les clips à pixels non carrés gardent leurs proportions d’affichage.
+- **Extraire une image** — L’aperçu et l’export récupèrent la dernière image encore affichée juste avant la fin d’un clip dont la durée est connue.
+
+**Pour les documents sensibles**, recréez depuis les originaux les anciens exports concernés. La mise à jour ne modifie aucun fichier déjà créé. Vérifiez aussi les pièces jointes, le texte et les propriétés personnalisées avant un partage. Ces outils ne garantissent pas une anonymisation complète.
+
+La mise à jour est disponible depuis **Mises à jour → Vérifier maintenant** ou par la recherche automatique. Les installateurs Mac Apple Silicon et Windows x64 sont fournis sans certificat de distribution Apple ou Microsoft.
+
 ## 1.4.3
 
 Cette version corrige les neuf problèmes reproduits pendant la vérification de Plume Studio 1.4.2.
