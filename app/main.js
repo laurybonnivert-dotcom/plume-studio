@@ -272,7 +272,7 @@ ipcMain.handle('word-print', async (_, html) => {
     await w.webContents.executeJavaScript(
       'document.body.innerHTML=' +
         JSON.stringify(html) +
-        ';Promise.all([...document.images].map(i=>i.decode().catch(()=>null))).then(()=>true)',
+        ';Promise.all([...document.images].map(i=>i.decode().catch(()=>null))).then(()=>{document.body.offsetHeight;return document.fonts.ready}).then(()=>true)',
     )
     return await w.webContents.printToPDF({
       preferCSSPageSize: true,

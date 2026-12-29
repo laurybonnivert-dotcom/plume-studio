@@ -1133,12 +1133,27 @@ async function images(i, fs, [a, b], preview = false) {
     await worker?.terminate()
   }
 }
-function letter(d, txt) {
+async function letter(d, txt) {
   const font = d.embedStandardFont('Helvetica'),
     allowed = new Set(font.getCharacterSet())
+  const normalized = standardText(txt)
+  // Use Chromium's shaped text and embedded font subsets outside WinAnsi.
+  if (
+    Array.from(normalized).some(
+      (ch) => !(/\s/.test(ch) || allowed.has(ch.codePointAt(0))),
+    )
+  ) {
+    const block = document.createElement('div')
+    block.style.whiteSpace = 'pre-wrap'
+    block.textContent = normalized
+    const rendered = await PDF.load(await nativePDF.printWord(block.outerHTML))
+    for (const page of await d.copyPages(rendered, rendered.getPageIndices()))
+      d.addPage(page)
+    return
+  }
   let page,
     y = 0
-  for (const line of standardText(txt).split(/\r?\n/)) {
+  for (const line of normalized.split(/\r?\n/)) {
     let row = ''
     function flush() {
       if (y < 50) {
@@ -1150,9 +1165,7 @@ function letter(d, txt) {
       row = ''
     }
     for (const word of line.split(/\s+/)) {
-      const s = Array.from(word, (ch) =>
-        allowed.has(ch.codePointAt(0)) ? ch : '?',
-      ).join('')
+      const s = word
       if (font.widthOfTextAtSize(row + s, 12) > 490 && row) flush()
       for (const ch of s) {
         if (font.widthOfTextAtSize(row + ch, 12) > 490) flush()
@@ -1250,7 +1263,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     for (const page of src.getPages()) transfer.append(page)
   }
   if (i === 1 || i === 27) {
-    if (i === 27) letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
+    if (i === 27)
+      await letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
     else if (fs.length < 2) throw Error('Choisissez deux PDF ou plus.')
     for (const [k, file] of fs.entries()) {
       await tick(k, fs.length, 'Fichier')
@@ -1263,7 +1277,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       await tick(k, fs.length, 'Fichier')
       if (/\.docx$/i.test(file.name))
         return [await wordToPdf(file), 'Plume.pdf']
-      else if (/\.txt$/i.test(file.name)) letter(d, await file.text())
+      else if (/\.txt$/i.test(file.name)) await letter(d, await file.text())
       else {
         const im = await createImageBitmap(file),
           cv = canvas(im.width, im.height)
@@ -1285,7 +1299,10 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if ([5, 8, 9, 22, 24, 25, 26].includes(i)) {
     const doc = await read(f),
       rows = [],
-      worker = i === 25 ? await ocr() : null
+      worker = i === 25 ? await ocr() : null,
+      ocrFont =
+        i === 25 && a !== 'TXT' ? d.embedStandardFont('Helvetica') : null,
+      supported = new Set(ocrFont?.getCharacterSet())
     try {
       if (i === 9) {
         const used = new Set()
@@ -1423,8 +1440,11 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
                     for (const word of line.words) {
                       const { x0, y0, y1 } = word.bbox
                       pg.drawText(
-                        word.text.replace(/[^\x20-\x7e\xa0-\xff]/g, ' '),
+                        Array.from(standardText(word.text), (ch) =>
+                          supported.has(ch.codePointAt(0)) ? ch : ' ',
+                        ).join(''),
                         {
+                          font: ocrFont,
                           x: x0 / 2,
                           y: (cv.height - y1) / 2,
                           size: Math.max(1, (y1 - y0) / 2),
@@ -1677,7 +1697,7 @@ window.selftest = async () => {
   x.fillText('Bonjour Plume', 15, 85)
   const im = new File([await blob(cv)], 'test.png', { type: 'image/png' }),
     d = await PDF.create()
-  letter(d, 'Exemple')
+  await letter(d, 'Exemple')
   await photo(d, cv)
   d.addPage()
   await d.attach(new Uint8Array([1, 2]), 'piece.txt')

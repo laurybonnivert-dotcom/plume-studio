@@ -1043,4 +1043,59 @@ export async function check145({ pdf, read, images, render }) {
     await doc.destroy()
   }
   console.log('PASS superposition de champs et notes sur quatre orientations')
+  const textOf = async (data) => {
+    const parsed = await read(wrap(data))
+    try {
+      return (await (await parsed.getPage(1)).getTextContent()).items
+        .map((item) => item.str)
+        .join('')
+        .normalize('NFC')
+    } finally {
+      await parsed.destroy()
+    }
+  }
+  const value = 'Élodie Łódź – Αθήνα – 東京'
+  for (const [id, files, params] of [
+    [21, [new File([value], 'nom.txt')], []],
+    [27, [], [value, 'Comptabilité', 'Candidature']],
+  ]) {
+    const [data] = await pdf(id, files, params)
+    const actual = await textOf(data)
+    for (const name of ['Élodie', 'Łódź', 'Αθήνα', '東京'])
+      assert(actual.includes(name), 'caractères manquants ' + name)
+  }
+  console.log(
+    'PASS noms internationaux dans le TXT et la lettre de candidature',
+  )
+  const receipt = document.createElement('canvas')
+  receipt.width = 1200
+  receipt.height = 480
+  const pen = receipt.getContext('2d')
+  pen.fillStyle = 'white'
+  pen.fillRect(0, 0, 1200, 480)
+  pen.fillStyle = 'black'
+  pen.font = '64px Arial'
+  for (const [index, line] of [
+    'Prix 450 € TTC',
+    'Total 1 200 €',
+    'Montant 350 €',
+    'Paiement : 50 €',
+  ].entries())
+    pen.fillText(line, 45, 95 + 105 * index)
+  const image = new File(
+    [await new Promise((ok) => receipt.toBlob(ok))],
+    'reçu.png',
+  )
+  const receiptFile = wrap((await pdf(23, [image], []))[0])
+  const [plain] = await pdf(25, [receiptFile], ['TXT'])
+  const [searchable] = await pdf(25, [receiptFile], ['PDF consultable'])
+  const countEuros = (text) => text.split('€').length - 1
+  assert(
+    countEuros(plain) > 0 &&
+      countEuros(plain) === countEuros(await textOf(searchable)),
+    'symbole euro OCR',
+  )
+  console.log(
+    'PASS conservation des symboles € reconnus dans le PDF consultable',
+  )
 }

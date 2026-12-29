@@ -5,6 +5,7 @@ Code source de FFmpeg : https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz
 Electron 40.10.6 | https://github.com/electron/electron
 PDF.js 5.7.284 (Apache 2.0) https://github.com/mozilla/pdf.js
 OCR : Tesseract.js et modèles fra/eng (Apache 2.0)
+Noto Sans JP (Google Inc.) — SIL Open Font License 1.1, voir noto/LICENSE.
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
