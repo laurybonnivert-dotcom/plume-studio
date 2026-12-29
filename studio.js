@@ -1124,6 +1124,23 @@ function layout(page) {
     embed: (doc) => doc.embedPage(page, { left, bottom, right, top }, matrix),
   }
 }
+// Keep attachment names distinct on case-insensitive Mac and Windows volumes.
+function attachmentName(raw, used) {
+  let name =
+    raw
+      .normalize('NFC')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .replace(/[. ]+$/g, '') || 'pièce jointe'
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name))
+    name = '_' + name
+  const dot = name.lastIndexOf('.')
+  const stem = dot > 0 ? name.slice(0, dot) : name
+  const ext = dot > 0 ? name.slice(dot) : ''
+  for (let i = 2; used.has(name.toLowerCase()); i++)
+    name = stem + ' (' + i + ')' + ext
+  used.add(name.toLowerCase())
+  return name
+}
 async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 30) return exportPDF(fs[0], saved, { read, render, tick })
   const d = await PDF.create(),
@@ -1172,10 +1189,11 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       worker = i === 25 ? await ocr() : null
     try {
       if (i === 9) {
+        const used = new Set()
         for (const [k, file] of Object.entries(
           (await doc.getAttachments()) || {},
         ))
-          z.file(k.replace(/[\\/:]/g, '_'), file.content)
+          z.file(attachmentName(k, used), file.content)
         return await pack(z)
       }
       let imgNo = 0
@@ -1545,6 +1563,36 @@ window.selftest = async () => {
   d.addPage()
   await d.attach(new Uint8Array([1, 2]), 'piece.txt')
   const f = new File([await d.save()], 'test.pdf')
+  const attachments = await PDF.create()
+  attachments.addPage()
+  const names = [
+    'note:1.txt',
+    'note_1.txt',
+    'NOTE_1.TXT',
+    'note_1 (2).txt',
+    'CON.txt',
+  ]
+  for (const [index, name] of names.entries())
+    await attachments.attach(new Uint8Array([index + 1]), name)
+  const [packed] = await pdf(
+    9,
+    [new File([await attachments.save()], 'test.pdf')],
+    [],
+  )
+  const zip = await Zip.loadAsync(packed)
+  const keys = Object.keys(zip.files)
+  const values = await Promise.all(
+    keys.map(async (k) => (await zip.file(k).async('uint8array'))[0]),
+  )
+  if (
+    new Set(keys.map((k) => k.toLowerCase())).size !== names.length ||
+    values.sort().join() !== '1,2,3,4,5' ||
+    keys.includes('CON.txt')
+  )
+    throw Error('Pièce jointe perdue ou écrasée')
+  console.log(
+    'PASS cinq pièces jointes aux noms ambigus et vérification de leur contenu',
+  )
   let errors = 0
   for (const t of [0, 1, 2]) {
     home(t)
