@@ -625,7 +625,7 @@ function openTool(i, title, ic, resume = false) {
           const player = panel.firstChild,
             at = el('button', 'Démarrer à cette position')
           at.onclick = () => {
-            inputs[0].value = player.currentTime.toFixed(2)
+            inputs[0].value = String(player.currentTime)
             change()
             resetOutput()
           }
@@ -1987,6 +1987,20 @@ window.selftest = async () => {
   if (!$('#files .gifNotice')?.textContent.includes('première image'))
     throw Error('Avertissement GIF absent')
   console.log('PASS avertissement GIF avant traitement')
+  home(2)
+  openTool(11, 'Extraire une image')
+  $('#pick').addFiles([new File([], 'clip.mp4', { type: 'video/mp4' })])
+  const player = $('#view video')
+  for (const t of [0.499, 2.997]) {
+    Object.defineProperty(player, 'currentTime', {
+      value: t,
+      configurable: true,
+    })
+    $('#view button').click()
+    if (Number($('#options input').value) !== t)
+      throw Error('Position vidéo arrondie')
+  }
+  console.log('PASS position vidéo à la milliseconde')
   // The permission prompt may finish after the user has left the camera.
   home(0)
   openTool(29, 'Scanner ou photo')

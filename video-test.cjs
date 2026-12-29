@@ -273,6 +273,53 @@ run(ffmpeg, [
     console.log(
       'PASS image au temps demandé, PNG et GIF 16:9 et refus des effets sur audio seul',
     )
+    // All the measured clips in this test are shorter than one minute.
+    const duration = (bytes, ext) => {
+      const filename = path.join(tmp, 'duration.' + ext)
+      fs.writeFileSync(filename, bytes)
+      const info = require('child_process').spawnSync(
+        ffmpeg,
+        ['-hide_banner', '-i', filename],
+        { encoding: 'utf8' },
+      ).stderr
+      return Number(info.match(/Duration: 00:00:([\d.]+)/)?.[1])
+    }
+    for (const preview of [true, false]) {
+      id = 4
+      for (const rate of [0.5, 1.5, 2]) {
+        const seconds = duration(
+          await encoded(slow, id, [String(rate)], preview),
+          'mp4',
+        )
+        assert.ok(
+          Math.abs(seconds - 3 / rate) < 0.02,
+          'vitesse ×' + rate + ' durée ' + seconds,
+        )
+      }
+      for (id of [0, 12]) {
+        for (const [start, length] of [
+          [0.1, 1],
+          [0.1, 0.2],
+          [2.7, 0.3],
+        ]) {
+          const seconds = duration(
+            await encoded(slow, id, [start, length], preview),
+            id === 12 ? 'gif' : 'mp4',
+          )
+          assert.ok(
+            Math.abs(seconds - length) < (id === 12 ? 0.09 : 0.04),
+            'découpe ' + id + ' à ' + start + ' durée ' + seconds,
+          )
+        }
+        await assert.rejects(
+          video(null, [slow], id, ['3', '1'], preview),
+          /position de départ/,
+        )
+      }
+    }
+    console.log(
+      'PASS vitesse, découpe et GIF à faible cadence en aperçu et à l’export',
+    )
     id = 11
     const clip = path.join(tmp, 'fin.mkv')
     run(ffmpeg, [
