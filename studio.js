@@ -26,6 +26,7 @@ import {
   checkFieldTransfer,
   checkSheetForms,
   checkAudit,
+  check145,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -279,7 +280,7 @@ function openTool(i, title, ic, resume = false) {
           5: 'Seules les pages entièrement blanches sans texte ni annotation sont retirées. Vérifiez le résultat avant de l’enregistrer.',
           18: 'Les informations existantes sont préremplies. Videz un champ pour effacer sa valeur.',
           11: 'Remplace les signets par une liste simple.',
-          15: 'Deux PDF. Le second se superpose au premier.',
+          15: 'Deux PDF. Le second se superpose au premier avec ses champs et ses notes.',
           21: 'TXT, DOCX (titres, images, tableaux) ou image.',
           22: 'Word conserve les sauts de page et les tailles de texte approximatives. Pour un scan, utilisez OCR.',
           26: 'Le mode sans perte conserve le texte et les liens. Les autres modes transforment les pages en images JPEG.',
@@ -1441,7 +1442,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       if (i === 5) {
         if (!rows.length) throw Error('Toutes les pages semblent blanches.')
         const src = await PDF.load(await f.arrayBuffer())
-        const transfer = pageTransfer(src, d, rows)
+        const transfer = pageTransfer(src, d, rows, true)
         for (const index of rows) transfer.append(src.getPage(index))
       }
       if (i === 22 && a === 'DOCX') return [await writeWord(rows), 'texte.docx']
@@ -1471,7 +1472,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       seq = ids.filter((x) => !removed.has(x))
     }
     if (!seq.length) throw Error('Gardez au moins une page.')
-    const transfer = pageTransfer(src, d, seq, i === 0)
+    const transfer = pageTransfer(src, d, seq, i !== 6)
     for (const [offset, index] of seq.entries()) {
       if (offset % 32 === 0) await tick(offset, seq.length)
       transfer.append(pages[index])
@@ -1602,19 +1603,23 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 15) {
     if (fs.length !== 2) throw Error('Ajoutez deux PDF.')
     const other = await PDF.load(await fs[1].arrayBuffer())
+    const transfer = pageTransfer(other, src, [])
     for (const k of ids) {
       const pg = pages[k]
       const overlay = other.getPage(k % other.getPageCount())
-      if (!overlay.node.Contents()) continue
       const base = layout(pg),
         layer = layout(overlay)
-      pg.drawPage(await layer.embed(src), {
-        ...base.point(0, 0),
-        rotate: degrees(base.angle),
-        xScale: base.width / layer.width,
-        yScale: base.height / layer.height,
-        opacity: 0.55,
-      })
+      transfer.widgets(overlay, pg, (widget) =>
+        placeWidget(widget, layer, 0, 0, base.width / layer.width, base),
+      )
+      if (overlay.node.Contents())
+        pg.drawPage(await layer.embed(src), {
+          ...base.point(0, 0),
+          rotate: degrees(base.angle),
+          xScale: base.width / layer.width,
+          yScale: base.height / layer.height,
+          opacity: 0.55,
+        })
     }
   }
   if (i === 18) {
@@ -1656,6 +1661,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await check145({ pdf, read, images, render })
   await checkAudit({ pdf, read, images })
   await checkSheetForms({ pdf, read, render })
   await checkFieldTransfer({ pdf, read })

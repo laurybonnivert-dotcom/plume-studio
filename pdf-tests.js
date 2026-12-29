@@ -955,3 +955,92 @@ export async function checkAudit({ pdf, read, images }) {
   }
   console.log('PASS recadrage impair sans lissage en aperçu et export')
 }
+
+export async function check145({ pdf, read, images, render }) {
+  const wrap = (bytes) => new File([bytes], 'source.pdf')
+  const d = await PDFDocument.create()
+  d.addPage([300, 400]).drawText('A')
+  d.addPage([300, 400]).drawText('B')
+  d.addPage([300, 400])
+  d.setTitle('Titre')
+  d.setAuthor('Alice')
+  await d.attach(new Uint8Array([95, 38, 12]), 'archive.txt')
+  const source = wrap(
+    (await pdf(11, [wrap(await d.save())], ['1 Ouverture\n2 Suite']))[0],
+  )
+  for (const [id, args] of [
+    [5, []],
+    [7, ['Inversé']],
+    [4, ['3']],
+  ]) {
+    const [res] = await pdf(id, [source], args)
+    const doc = await read(wrap(res))
+    try {
+      const m = await doc.getMetadata(),
+        marks = await doc.getOutline()
+      assert(
+        doc.numPages === (id === 7 ? 3 : 2) &&
+          m.info.Title === 'Titre' &&
+          m.info.Author === 'Alice',
+        'propriétés perdues',
+      )
+      assert(
+        marks?.length === 2 &&
+          (await doc.getPageIndex(marks[0].dest[0])) === (id === 7 ? 2 : 0),
+        'signet invalide',
+      )
+      assert(
+        String((await doc.getAttachments())?.['archive.txt']?.content) ===
+          '95,38,12',
+        'annexe manquante',
+      )
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log(
+    'PASS propriétés, signets et annexes après tri et suppression de pages',
+  )
+  const overlay = await PDFDocument.create(),
+    page = overlay.addPage([300, 400])
+  const field = overlay.getForm().createTextField('Client')
+  field.setText('Bonjour Plume')
+  field.addToPage(page, { x: 10, y: 215, width: 222, height: 40 })
+  const noted = wrap(
+    (
+      await pdf(16, [wrap(await overlay.save())], ['1', '10', '22', 'Une note'])
+    )[0],
+  )
+  const base = await PDFDocument.create()
+  for (const angle of [0, 90, 180, 270])
+    base.addPage([350, 500]).setRotation(degrees(angle))
+  const [result] = await pdf(15, [wrap(await base.save()), noted], [])
+  const merged = await PDFDocument.load(result)
+  assert(
+    merged.getForm().getFields().length === 4,
+    'copie des champs superposés',
+  )
+  const doc = await read(wrap(result))
+  try {
+    for (let n = 1; n <= 4; n++) {
+      const p = await doc.getPage(n),
+        notes = await p.getAnnotations()
+      assert(
+        notes.some((x) => x.contentsObj?.str === 'Une note') &&
+          notes.some((x) => x.fieldValue === 'Bonjour Plume'),
+        'note ou champ absent',
+      )
+      const canvas = await render(doc, n, 1)
+      const pixels = canvas
+        .getContext('2d')
+        .getImageData(0, 0, canvas.width, canvas.height).data
+      assert(
+        pixels.filter((v, k) => k % 4 === 0 && v < 220).length > 250,
+        'superposition blanche',
+      )
+    }
+  } finally {
+    await doc.destroy()
+  }
+  console.log('PASS superposition de champs et notes sur quatre orientations')
+}
