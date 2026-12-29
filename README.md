@@ -1,4 +1,4 @@
-# Plume Studio 1.4.4
+# Plume Studio 1.4.5
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -56,6 +56,10 @@ Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les para
 
 **Organiser les pages** attend que la liste des pages soit prête avant de créer le résultat. Vous pouvez lancer l’export pendant le chargement des vignettes. Le résultat conserve les propriétés du PDF, ses pièces jointes et les signets des pages gardées. Les liens internes suivent le nouvel ordre. Un lien vers une page écartée est retiré. Si la destination est dupliquée, le lien pointe vers sa première occurrence. Vérifiez donc aussi les annexes avant de partager un document réorganisé.
 
+**Trier les pages**, **Supprimer des pages** et **Retirer les pages blanches** conservent les propriétés, les pièces jointes et les signets des pages gardées. Vérifiez les annexes avant de transmettre vos documents. **Rotation** applique l’angle une seule fois à chaque page, même si deux plages se chevauchent. Pour **Numéroter**, choisissez un entier de 0 à 99 999.
+
+**Superposer** conserve les champs de formulaire standard et les notes du deuxième PDF, même s’ils sont les seuls éléments de la page. Pour positionner du texte, une note ou un champ, vous pouvez saisir 20,5 ou 20.5 dans les coordonnées.
+
 **Formulaires PDF.** Les champs de texte et cases à cocher standard restent modifiables après une fusion, une extraction, une réorganisation, un changement de format (A4, A3 ou Lettre) ou une mise en planche (2, 4 ou 9 pages). Les noms identiques de documents différents reçoivent un suffixe pour éviter qu’une modification se propage à un autre champ. Vérifiez les formulaires complexes dans votre lecteur habituel. Les tests ne couvrent pas les formulaires dynamiques XFA ni les scripts de calcul.
 
 **Métadonnées** affiche le titre, l’auteur et le sujet du PDF. Seules les valeurs que vous modifiez sont remplacées. Pour effacer une valeur, videz le champ. Si un bloc XMP est présent, Plume y répercute les modifications. Si Plume ne peut pas lire ce bloc, l’export des modifications est interrompu.
@@ -68,9 +72,13 @@ Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les para
 
 Dans **Pièces jointes**, si deux noms deviennent identiques, le ZIP conserve les deux contenus sous des noms distincts, par exemple `note_1.txt` et `note_1 (2).txt`.
 
-Les réglages numériques des images acceptent la virgule ou le point, par exemple 85,5 % pour un recadrage. Le recadrage conserve des pixels entiers. S’il faut retirer un nombre impair de pixels, le pixel supplémentaire est retiré à droite ou en bas. Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
+**Convertir en PDF** et **Dossier de candidature** utilisent les polices locales pour les noms internationaux, dont Noto Sans JP fournie avec l’application. Le rendu de certaines écritures dépend des polices disponibles. Dans un PDF consultable, le symbole € reste dans la couche de texte si l’OCR l’a reconnu.
 
-Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips. Les durées et positions acceptent la virgule ou le point, par exemple 2,5 secondes. Les clips sont ajustés selon leurs proportions d’affichage, même pour des pixels non carrés. Pour extraire la dernière image, choisissez une position strictement inférieure à la durée du clip. Le recadrage vidéo conserve une largeur et une hauteur paires de deux pixels minimum.
+Les réglages numériques des images acceptent la virgule ou le point, par exemple 85,5 % pour un recadrage. Le flou prolonge les couleurs des bords pour éviter les halos transparents. Le recadrage conserve des pixels entiers. S’il faut retirer un nombre impair de pixels, le pixel supplémentaire est retiré à droite ou en bas. Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
+
+Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips. Les durées et positions acceptent la virgule ou le point, par exemple 2,5 secondes. Les clips sont ajustés selon leurs proportions d’affichage, même pour des pixels non carrés. Les captures PNG et les GIF conservent aussi ces proportions. L’extraction sélectionne l’image affichée au moment demandé. Pour extraire la dernière image, choisissez une position strictement inférieure à la durée du clip. Une vidéo doit contenir une piste d’image pour les effets visuels. **Extraire le son** accepte aussi les MP4 qui contiennent uniquement de l’audio.
+
+**Redimensionner une vidéo** indique la largeur de sortie avant l’export. Une largeur impaire est arrondie au nombre pair supérieur. Ainsi, 321 pixels donnent 322 pixels. Le recadrage vidéo conserve une largeur et une hauteur paires de deux pixels minimum.
 
 ![Comparaison d’un extrait avant et après passage en noir et blanc](comparaison.png)
 
@@ -84,7 +92,7 @@ Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis
 
 La conversion Word peut modifier les polices, les tableaux complexes et la pagination. Les scans nécessitent l’OCR. L’aperçu des fichiers Word affiche le texte. Les pièces jointes de type inconnu et certains codecs ne sont pas prévisualisables.
 
-La compression PDF sans perte réorganise le fichier et conserve l’original si le résultat est plus volumineux. Les autres modes transforment les pages en images. Les signets sont remplacés par une liste simple. Vérifiez le contenu après OCR et détection de pages blanches. Le scanner passe par l’utilitaire du système puis l’import d’une image. L’inversion vidéo est réservée aux clips courts.
+La compression PDF sans perte réorganise le fichier et conserve l’original si le résultat est plus volumineux. Les autres modes transforment les pages en images. L’outil Modifier les signets remplace les signets par une liste simple. Vérifiez le contenu après OCR et détection de pages blanches. Le scanner passe par l’utilitaire du système puis l’import d’une image. L’inversion vidéo est réservée aux clips courts.
 
 ## Compilation
 

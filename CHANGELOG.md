@@ -1,5 +1,34 @@
 # Historique
 
+## 1.4.5
+
+Plume Studio 1.4.5 corrige les neuf problèmes reproduits sur la version 1.4.4 et améliore trois saisies.
+
+### PDF et texte
+
+- **Superposer** conserve les champs de formulaire standard et les notes du deuxième PDF, même si sa page ne contient que des champs.
+- **Trier les pages**, **Supprimer des pages** et **Retirer les pages blanches** conservent les propriétés, les pièces jointes et les signets des pages gardées. Vérifiez les annexes avant de partager un PDF.
+- **Convertir en PDF** et **Dossier de candidature** utilisent les polices locales pour les noms internationaux. Les essais couvrent notamment Łódź, Αθήνα et 東京.
+- **OCR bilingue** conserve les symboles € reconnus dans le texte recherchable du PDF.
+- **Ajouter du texte**, **Annoter** et **Champ de formulaire** affichent les mêmes positions avec un point ou une virgule.
+
+### Images et vidéos
+
+- **Flouter** préserve l’opacité des bords d’une image uniforme.
+- **Extraire une image** sélectionne l’image affichée à la position demandée, même entre deux changements d’image.
+- Les **captures PNG et les GIF** gardent les proportions d’affichage des vidéos à pixels non carrés.
+- Les effets vidéo refusent un fichier uniquement sonore. **Extraire le son** reste disponible.
+
+### Saisie
+
+- Une page citée plusieurs fois dans la sélection de **Rotation** ne tourne qu’une fois.
+- **Numéroter** exige un premier numéro entier de 0 à 99 999.
+- **Redimensionner une vidéo** indique la largeur de sortie avant l’export, y compris l’arrondi de 321 à 322 pixels.
+
+Pour récupérer un contenu manquant dans un ancien export, recommencez depuis vos fichiers d’origine. La prise en charge des polices et des annotations complexes peut varier selon le document.
+
+Mise à jour proposée depuis **Mises à jour → Vérifier maintenant** ou par la recherche automatique. Les installateurs Mac Apple Silicon et Windows x64 sont fournis sans certificat de distribution Apple ou Microsoft.
+
 ## 1.4.4
 
 Cette version corrige les huit problèmes reproduits pendant la vérification de Plume Studio 1.4.3.
