@@ -1039,6 +1039,29 @@ async function ocr() {
     },
   })
 }
+// Extend the actual edge pixels (including their alpha) before applying
+// the Gaussian kernel. Transparent pixels outside a bare canvas cause halos.
+function blurImage(ctx, im, radius) {
+  const { width: w, height: h } = ctx.canvas
+  const border = Math.ceil(radius * 4) + 2
+  const pad = canvas(w + 2 * border, h + 2 * border)
+  const g = pad.getContext('2d')
+  g.drawImage(im, border, border, w, h)
+  g.imageSmoothingEnabled = false
+  for (const [edge, at] of [
+    [border, 0],
+    [border + w - 1, border + w],
+  ])
+    g.drawImage(pad, edge, border, 1, h, at, border, border, h)
+  for (const [edge, at] of [
+    [border, 0],
+    [border + h - 1, border + h],
+  ])
+    g.drawImage(pad, 0, edge, pad.width, 1, 0, at, pad.width, border)
+  ctx.filter = 'blur(' + radius + 'px)'
+  ctx.drawImage(pad, -pad.width / 2, -pad.height / 2)
+  pad.width = 0
+}
 async function images(i, fs, [a, b], preview = false) {
   if (i === 11) return pdf(23, fs, [])
   const z = new Zip(),
@@ -1091,9 +1114,9 @@ async function images(i, fs, [a, b], preview = false) {
             check(b, 400) +
             '%)'
         if (i === 7) x.filter = 'grayscale(1)'
-        if (i === 8) x.filter = 'blur(' + check(a, 200) * ratio + 'px)'
         if (i === 2) x.scale(c.width / w, c.height / h)
-        if (i === 3) {
+        if (i === 8) blurImage(x, im, check(a, 200) * ratio)
+        else if (i === 3) {
           // Crop whole source pixels. Centering on half pixels blurs fine lines.
           const cw = Math.max(1, Math.round((im.width * check(a, 100)) / 100))
           const ch = Math.max(1, Math.round((im.height * check(b, 100)) / 100))

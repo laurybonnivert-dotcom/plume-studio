@@ -1120,4 +1120,30 @@ export async function check145({ pdf, read, images, render }) {
     'premier numéro zéro',
   )
   console.log('PASS rotation sans doublons et numérotation entière')
+  const colour = document.createElement('canvas')
+  colour.width = 320
+  colour.height = 180
+  const colourCtx = colour.getContext('2d', { willReadFrequently: true })
+  for (const alpha of [255, 128]) {
+    colourCtx.clearRect(0, 0, 320, 180)
+    colourCtx.fillStyle = alpha === 255 ? 'red' : '#ff000080'
+    colourCtx.fillRect(0, 0, 320, 180)
+    const solid = new File(
+      [await new Promise((ok) => colour.toBlob(ok))],
+      'rouge.png',
+    )
+    for (const preview of [true, false]) {
+      const [out] = await images(8, [solid], ['8'], preview)
+      const result = await createImageBitmap(out)
+      colourCtx.clearRect(0, 0, 320, 180)
+      colourCtx.drawImage(result, 0, 0)
+      result.close()
+      const pixels = colourCtx.getImageData(0, 0, 320, 180).data
+      assert(
+        pixels.every((x, k) => k % 4 !== 3 || Math.abs(x - alpha) <= 1),
+        'opacité du flou',
+      )
+    }
+  }
+  console.log('PASS flou sans halo, entrée opaque et semi-transparente')
 }
