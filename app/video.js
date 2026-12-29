@@ -41,13 +41,17 @@ function execute(args, send, label, probe = false) {
     child.on('close', (code) => {
       active = null
       if (child.killed) return fail(Error('Traitement annulé.'))
-      if (probe && err.includes('Video:')) return ok(err)
+      if (probe && /Stream .*Video:/.test(err)) return ok(err)
+      if (
+        (probe && /Stream .*Audio:/.test(err)) ||
+        (/matches no streams/i.test(err) && args.includes('0:V:0'))
+      )
+        return fail(Error('Aucune piste vidéo disponible dans ce fichier.'))
       if (code === 0) return ok()
       if (/empty output|nothing was written/i.test(err)) {
         const error = Error(
           'Aucun résultat. Vérifiez la position de départ et la durée du clip.',
         )
-        error.code = 'EMPTY_STREAM'
         return fail(error)
       }
       if (/matches no streams/i.test(err) && args.includes('0:a:0'))
@@ -116,7 +120,7 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
               ? []
               : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
             '-map',
-            '0:v:0',
+            '0:V:0',
             '-map',
             audio ? '0:a:0' : '1:a:0',
             '-vf',
@@ -163,8 +167,13 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
         '+faststart',
       )
     } else {
+      // Preserve timestamps up to the seek point. The still filter samples
+      // the frame already on screen at t=0, including the last frame.
+      if (id === 11) args.push('-noaccurate_seek')
       if ([0, 11, 12].includes(id)) args.push('-ss', String(num(a)))
       args.push('-protocol_whitelist', 'file', '-i', paths[0])
+      if (id !== 9) args.push('-map', '0:V:0')
+      if (![9, 10, 11, 12].includes(id)) args.push('-map', '0:a:0?')
       if ([0, 12].includes(id))
         args.push('-t', String(Math.min(num(b, 0.01), preview ? 6 : 86400)))
     }
@@ -196,8 +205,13 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
       vf.push('scale=' + 2 * Math.round(num(a, 2, 8192) / 2) + ':-2')
     if (id === 9) args.push('-vn', '-map', '0:a:0')
     if (id === 10) args.push('-an')
-    if (id === 11) args.push('-frames:v', '1')
-    if (id === 12) vf.push('fps=12,scale=480:-1')
+    if (id === 11) {
+      args.push('-frames:v', '1')
+      vf.push(
+        "fps=1:start_time=0:round=up:eof_action=pass,scale='max(1,round(ih*dar))':ih,setsar=1",
+      )
+    }
+    if (id === 12) vf.push("fps=12,scale=480:'max(1,round(480/dar))',setsar=1")
     if (id === 13) vf.push('hue=s=0')
     if (![1, 9, 11, 12].includes(id)) {
       vf.push('pad=ceil(iw/2)*2:ceil(ih/2)*2')
@@ -233,40 +247,7 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
       '.plume-' + require('crypto').randomUUID() + '.' + ext,
     )
     try {
-      try {
-        await execute(args.concat(temp), send, 'Export')
-      } catch (error) {
-        if (id !== 11 || error.code !== 'EMPTY_STREAM') throw error
-        // Seeking past the last frame timestamp can still be within its display
-        // interval. Only retry inside the clip, never clamp an invalid request.
-        const input = ['-protocol_whitelist', 'file', '-i', paths[0]]
-        const info = await execute(input, send, 'Durée', true)
-        const match = info.match(/Duration: (\d+):(\d+):(\d+\.\d+)/)
-        const at = num(a)
-        if (
-          !match ||
-          at >=
-            Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
-        )
-          throw error
-        // Decode the tail from the preceding key frame and keep the last PNG.
-        await execute(
-          [
-            '-noaccurate_seek',
-            '-ss',
-            String(at),
-            ...input,
-            '-an',
-            '-fps_mode',
-            'passthrough',
-            '-update',
-            '1',
-            temp,
-          ],
-          send,
-          'Dernière image',
-        )
-      }
+      await execute(args.concat(temp), send, 'Export')
       if (!fs.existsSync(temp) || fs.statSync(temp).size === 0)
         throw Error('Aucun résultat. Vérifiez la position de départ.')
       if (preview) {

@@ -169,6 +169,110 @@ run(ffmpeg, [
       )
     }
     console.log('PASS assemblage 16:9 à pixels non carrés, aperçu et export')
+    const audioOnly = path.join(tmp, 'son.mp4')
+    run(ffmpeg, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=duration=1',
+      '-c:a',
+      'aac',
+      audioOnly,
+    ])
+    const slow = path.join(tmp, 'nuances.mp4')
+    run(
+      ffmpeg,
+      [
+        '-v',
+        'error',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        '-s',
+        '96x64',
+        '-framerate',
+        '2',
+        '-i',
+        'pipe:0',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        slow,
+      ],
+      {
+        input: Buffer.concat(
+          [25, 55, 85, 115, 145, 175].map((l) => Buffer.alloc(96 * 64 * 3, l)),
+        ),
+      },
+    )
+    const encoded = async (input, index, opts, preview) => {
+      const result = await video(null, [input], index, opts, preview)
+      return preview
+        ? result.data
+        : fs.readFileSync(result.slice('Enregistré dans '.length))
+    }
+    const rawImage = (bytes) =>
+      run(
+        ffmpeg,
+        [
+          '-v',
+          'error',
+          '-i',
+          'pipe:0',
+          '-frames:v',
+          '1',
+          '-pix_fmt',
+          'rgb24',
+          '-f',
+          'rawvideo',
+          '-',
+        ],
+        { input: bytes, maxBuffer: 3000000 },
+      )
+    for (const preview of [true, false]) {
+      for (const effect of [3, 13, 6, 0]) {
+        await assert.rejects(
+          video(
+            null,
+            [audioOnly],
+            effect,
+            effect === 6 ? ['MP4'] : ['0', '1'],
+            preview,
+          ),
+          /piste vidéo/,
+        )
+      }
+      assert.ok((await encoded(audioOnly, 9, ['MP3'], preview)).length)
+      for (const [index, opts, width, height] of [
+        [11, ['0'], 1024, 576],
+        [12, ['0', '1'], 480, 270],
+      ]) {
+        const data = await encoded(wide, index, opts, preview)
+        const dims =
+          index === 11
+            ? [data.readUInt32BE(16), data.readUInt32BE(20)]
+            : [data.readUInt16LE(6), data.readUInt16LE(8)]
+        assert.deepEqual(dims, [width, height])
+      }
+      for (const [at, value] of [
+        ['0,1', 25],
+        ['0.49', 25],
+        ['0.50', 55],
+        ['0.51', 55],
+        ['1.20', 85],
+        ['2.9', 175],
+      ]) {
+        const sample = rawImage(await encoded(slow, 11, [at], preview))
+        assert.ok(Math.abs(sample[0] - value) < 5, 'mauvaise image à ' + at)
+      }
+    }
+    console.log(
+      'PASS image au temps demandé, PNG et GIF 16:9 et refus des effets sur audio seul',
+    )
     id = 11
     const clip = path.join(tmp, 'fin.mkv')
     run(ffmpeg, [
@@ -184,14 +288,29 @@ run(ffmpeg, [
       'yuv420p',
       clip,
     ])
-    const expected = (await video(null, [clip], id, ['0,95'], true)).data
+    // At 24 fps the last frame starts at 23/24 s. 0.95 s is still frame 22.
+    const expected = run(ffmpeg, [
+      '-v',
+      'error',
+      '-i',
+      clip,
+      '-vf',
+      "select='eq(n,23)'",
+      '-frames:v',
+      '1',
+      '-pix_fmt',
+      'rgb24',
+      '-f',
+      'rawvideo',
+      '-',
+    ])
     for (const preview of [true, false]) {
       for (const at of ['0,96', '0.99']) {
         const output = await video(null, [clip], id, [at], preview)
         const bytes = preview
           ? output.data
           : fs.readFileSync(output.slice('Enregistré dans '.length))
-        assert.deepEqual(bytes, expected)
+        assert.ok(rawImage(bytes).equals(expected), 'dernière image incorrecte')
       }
       await assert.rejects(
         video(null, [clip], id, ['1'], preview),

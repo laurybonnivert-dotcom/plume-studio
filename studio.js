@@ -26,6 +26,7 @@ import {
   checkFieldTransfer,
   checkSheetForms,
   checkAudit,
+  check145,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -201,7 +202,7 @@ const params = [
     'Signets à remplacer, un par ligne (page puis titre)=~1 Introduction',
     pos + ';Texte=Votre texte;Taille=16',
     'Texte=CONFIDENTIEL',
-    'Premier numéro=1',
+    'Premier numéro (entier)=1',
     '',
     pos + ';Note=À vérifier',
     'Marge à retirer sur chaque bord (points)=20',
@@ -279,7 +280,7 @@ function openTool(i, title, ic, resume = false) {
           5: 'Seules les pages entièrement blanches sans texte ni annotation sont retirées. Vérifiez le résultat avant de l’enregistrer.',
           18: 'Les informations existantes sont préremplies. Videz un champ pour effacer sa valeur.',
           11: 'Remplace les signets par une liste simple.',
-          15: 'Deux PDF. Le second se superpose au premier.',
+          15: 'Deux PDF. Le second se superpose au premier avec ses champs et ses notes.',
           21: 'TXT, DOCX (titres, images, tableaux) ou image.',
           22: 'Word conserve les sauts de page et les tailles de texte approximatives. Pour un scan, utilisez OCR.',
           26: 'Le mode sans perte conserve le texte et les liens. Les autres modes transforment les pages en images JPEG.',
@@ -340,6 +341,27 @@ function openTool(i, title, ic, resume = false) {
       $('#options').append(l)
       return f
     })
+  let showWidth
+  if (tab === 2 && i === 8) {
+    const note = el('small', '')
+    note.id = 'width-result'
+    note.setAttribute('role', 'status')
+    inputs[0].setAttribute('aria-describedby', note.id)
+    inputs[0].parentElement.append(note)
+    showWidth = () => {
+      const width = Number(inputs[0].value.trim().replace(',', '.'))
+      const actual = 2 * Math.round(width / 2)
+      note.textContent =
+        width >= 2 && width <= 8192
+          ? 'Largeur de sortie : ' +
+            actual +
+            ' px' +
+            (actual !== width ? ' (arrondie à un nombre pair)' : '')
+          : 'Indiquez une largeur entre 2 et 8 192 pixels.'
+    }
+    inputs[0].addEventListener('input', showWidth)
+    showWidth()
+  }
   const pick = $('#pick')
   $('.drop').onclick = () => pick.click()
   const saved = [],
@@ -769,6 +791,7 @@ function openTool(i, title, ic, resume = false) {
         inputs.forEach((f, j) => {
           if (d.values[j] !== undefined) f.value = d.values[j]
         })
+        showWidth?.()
         saved.push(...d.notes)
         files = d.files.slice()
         selected = d.selected || 0
@@ -1016,6 +1039,29 @@ async function ocr() {
     },
   })
 }
+// Extend the actual edge pixels (including their alpha) before applying
+// the Gaussian kernel. Transparent pixels outside a bare canvas cause halos.
+function blurImage(ctx, im, radius) {
+  const { width: w, height: h } = ctx.canvas
+  const border = Math.ceil(radius * 4) + 2
+  const pad = canvas(w + 2 * border, h + 2 * border)
+  const g = pad.getContext('2d')
+  g.drawImage(im, border, border, w, h)
+  g.imageSmoothingEnabled = false
+  for (const [edge, at] of [
+    [border, 0],
+    [border + w - 1, border + w],
+  ])
+    g.drawImage(pad, edge, border, 1, h, at, border, border, h)
+  for (const [edge, at] of [
+    [border, 0],
+    [border + h - 1, border + h],
+  ])
+    g.drawImage(pad, 0, edge, pad.width, 1, 0, at, pad.width, border)
+  ctx.filter = 'blur(' + radius + 'px)'
+  ctx.drawImage(pad, -pad.width / 2, -pad.height / 2)
+  pad.width = 0
+}
 async function images(i, fs, [a, b], preview = false) {
   if (i === 11) return pdf(23, fs, [])
   const z = new Zip(),
@@ -1068,9 +1114,9 @@ async function images(i, fs, [a, b], preview = false) {
             check(b, 400) +
             '%)'
         if (i === 7) x.filter = 'grayscale(1)'
-        if (i === 8) x.filter = 'blur(' + check(a, 200) * ratio + 'px)'
         if (i === 2) x.scale(c.width / w, c.height / h)
-        if (i === 3) {
+        if (i === 8) blurImage(x, im, check(a, 200) * ratio)
+        else if (i === 3) {
           // Crop whole source pixels. Centering on half pixels blurs fine lines.
           const cw = Math.max(1, Math.round((im.width * check(a, 100)) / 100))
           const ch = Math.max(1, Math.round((im.height * check(b, 100)) / 100))
@@ -1132,12 +1178,27 @@ async function images(i, fs, [a, b], preview = false) {
     await worker?.terminate()
   }
 }
-function letter(d, txt) {
+async function letter(d, txt) {
   const font = d.embedStandardFont('Helvetica'),
     allowed = new Set(font.getCharacterSet())
+  const normalized = standardText(txt)
+  // Use Chromium's shaped text and embedded font subsets outside WinAnsi.
+  if (
+    Array.from(normalized).some(
+      (ch) => !(/\s/.test(ch) || allowed.has(ch.codePointAt(0))),
+    )
+  ) {
+    const block = document.createElement('div')
+    block.style.whiteSpace = 'pre-wrap'
+    block.textContent = normalized
+    const rendered = await PDF.load(await nativePDF.printWord(block.outerHTML))
+    for (const page of await d.copyPages(rendered, rendered.getPageIndices()))
+      d.addPage(page)
+    return
+  }
   let page,
     y = 0
-  for (const line of standardText(txt).split(/\r?\n/)) {
+  for (const line of normalized.split(/\r?\n/)) {
     let row = ''
     function flush() {
       if (y < 50) {
@@ -1149,9 +1210,7 @@ function letter(d, txt) {
       row = ''
     }
     for (const word of line.split(/\s+/)) {
-      const s = Array.from(word, (ch) =>
-        allowed.has(ch.codePointAt(0)) ? ch : '?',
-      ).join('')
+      const s = word
       if (font.widthOfTextAtSize(row + s, 12) > 490 && row) flush()
       for (const ch of s) {
         if (font.widthOfTextAtSize(row + ch, 12) > 490) flush()
@@ -1249,7 +1308,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     for (const page of src.getPages()) transfer.append(page)
   }
   if (i === 1 || i === 27) {
-    if (i === 27) letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
+    if (i === 27)
+      await letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
     else if (fs.length < 2) throw Error('Choisissez deux PDF ou plus.')
     for (const [k, file] of fs.entries()) {
       await tick(k, fs.length, 'Fichier')
@@ -1262,7 +1322,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       await tick(k, fs.length, 'Fichier')
       if (/\.docx$/i.test(file.name))
         return [await wordToPdf(file), 'Plume.pdf']
-      else if (/\.txt$/i.test(file.name)) letter(d, await file.text())
+      else if (/\.txt$/i.test(file.name)) await letter(d, await file.text())
       else {
         const im = await createImageBitmap(file),
           cv = canvas(im.width, im.height)
@@ -1284,7 +1344,10 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if ([5, 8, 9, 22, 24, 25, 26].includes(i)) {
     const doc = await read(f),
       rows = [],
-      worker = i === 25 ? await ocr() : null
+      worker = i === 25 ? await ocr() : null,
+      ocrFont =
+        i === 25 && a !== 'TXT' ? d.embedStandardFont('Helvetica') : null,
+      supported = new Set(ocrFont?.getCharacterSet())
     try {
       if (i === 9) {
         const used = new Set()
@@ -1422,8 +1485,11 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
                     for (const word of line.words) {
                       const { x0, y0, y1 } = word.bbox
                       pg.drawText(
-                        word.text.replace(/[^\x20-\x7e\xa0-\xff]/g, ' '),
+                        Array.from(standardText(word.text), (ch) =>
+                          supported.has(ch.codePointAt(0)) ? ch : ' ',
+                        ).join(''),
                         {
+                          font: ocrFont,
                           x: x0 / 2,
                           y: (cv.height - y1) / 2,
                           size: Math.max(1, (y1 - y0) / 2),
@@ -1441,7 +1507,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       if (i === 5) {
         if (!rows.length) throw Error('Toutes les pages semblent blanches.')
         const src = await PDF.load(await f.arrayBuffer())
-        const transfer = pageTransfer(src, d, rows)
+        const transfer = pageTransfer(src, d, rows, true)
         for (const index of rows) transfer.append(src.getPage(index))
       }
       if (i === 22 && a === 'DOCX') return [await writeWord(rows), 'texte.docx']
@@ -1471,7 +1537,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       seq = ids.filter((x) => !removed.has(x))
     }
     if (!seq.length) throw Error('Gardez au moins une page.')
-    const transfer = pageTransfer(src, d, seq, i === 0)
+    const transfer = pageTransfer(src, d, seq, i !== 6)
     for (const [offset, index] of seq.entries()) {
       if (offset % 32 === 0) await tick(offset, seq.length)
       transfer.append(pages[index])
@@ -1488,7 +1554,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     return pack(z)
   }
   if (i === 3)
-    for (const k of a ? indexes(a, n) : ids)
+    for (const k of new Set(a ? indexes(a, n) : ids))
       pages[k].setRotation(
         degrees((pages[k].getRotation().angle + Number(b)) % 360),
       )
@@ -1602,19 +1668,23 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 15) {
     if (fs.length !== 2) throw Error('Ajoutez deux PDF.')
     const other = await PDF.load(await fs[1].arrayBuffer())
+    const transfer = pageTransfer(other, src, [])
     for (const k of ids) {
       const pg = pages[k]
       const overlay = other.getPage(k % other.getPageCount())
-      if (!overlay.node.Contents()) continue
       const base = layout(pg),
         layer = layout(overlay)
-      pg.drawPage(await layer.embed(src), {
-        ...base.point(0, 0),
-        rotate: degrees(base.angle),
-        xScale: base.width / layer.width,
-        yScale: base.height / layer.height,
-        opacity: 0.55,
-      })
+      transfer.widgets(overlay, pg, (widget) =>
+        placeWidget(widget, layer, 0, 0, base.width / layer.width, base),
+      )
+      if (overlay.node.Contents())
+        pg.drawPage(await layer.embed(src), {
+          ...base.point(0, 0),
+          rotate: degrees(base.angle),
+          xScale: base.width / layer.width,
+          yScale: base.height / layer.height,
+          opacity: 0.55,
+        })
     }
   }
   if (i === 18) {
@@ -1623,6 +1693,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     if (b !== undefined) src.setAuthor(b)
     if (c !== undefined) src.setSubject(c)
   }
+  if (i === 14 && !/^\d+$/.test(a?.trim() || ''))
+    throw Error('Le premier numéro doit être un entier de 0 à 99 999.')
   if ([13, 14, 17].includes(i))
     for (const [k, pg] of pages.entries()) {
       const view = layout(pg),
@@ -1656,6 +1728,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await check145({ pdf, read, images, render })
   await checkAudit({ pdf, read, images })
   await checkSheetForms({ pdf, read, render })
   await checkFieldTransfer({ pdf, read })
@@ -1671,7 +1744,7 @@ window.selftest = async () => {
   x.fillText('Bonjour Plume', 15, 85)
   const im = new File([await blob(cv)], 'test.png', { type: 'image/png' }),
     d = await PDF.create()
-  letter(d, 'Exemple')
+  await letter(d, 'Exemple')
   await photo(d, cv)
   d.addPage()
   await d.attach(new Uint8Array([1, 2]), 'piece.txt')
@@ -1811,6 +1884,33 @@ window.selftest = async () => {
     throw Error('Effacement volontaire impossible')
   console.log(
     'PASS préremplissage, modification et effacement ciblé des métadonnées',
+  )
+  for (const id of [12, 16, 20]) {
+    home(0)
+    openTool(id, 'Placement')
+    $('#pick').addFiles([f])
+    await waitUntil(() => $('#preview'), 'Aperçu de placement absent')
+    const fields = $('#options').querySelectorAll('input')
+    const paint = (value) => {
+      fields[1].value = value
+      fields[2].value = value
+      fields[2].dispatchEvent(new Event('input', { bubbles: true }))
+      return $('#preview').toDataURL()
+    }
+    const before = paint('10')
+    const point = paint('20.5')
+    if (before === point || point !== paint('20,5'))
+      throw Error('Virgule dans les coordonnées')
+  }
+  home(2)
+  openTool(8, 'Largeur')
+  const widthInput = $('#options input')
+  widthInput.value = '321'
+  widthInput.dispatchEvent(new Event('input', { bubbles: true }))
+  if (!$('#width-result').textContent.includes('322'))
+    throw Error('Arrondi vidéo non annoncé')
+  console.log(
+    'PASS coordonnées décimales en aperçu et annonce de la largeur vidéo',
   )
   // The permission prompt may finish after the user has left the camera.
   home(0)

@@ -271,9 +271,8 @@ export function pageTransfer(
   return { append, widgets }
 }
 
-// A sheet has no page rotation. Apply the source page's rotation both to
-// the rectangle and to each appearance (including on/off states).
-export function placeWidget(widget, view, x, y, scale) {
+// Map into a sheet or into the visible crop of a rotated base page.
+export function placeWidget(widget, view, x, y, scale, base) {
   const ctx = widget.context
   const box = widget.lookup(key('Rect'))?.asRectangle()
   if (!box) throw Error('Champ sans position dans le formulaire.')
@@ -291,13 +290,20 @@ export function placeWidget(widget, view, x, y, scale) {
     widget.set(key('F'), ctx.obj(flags | 2))
     return
   }
+  const sy = base ? base.height / view.height : scale
+  const toPage = (u, v) =>
+    base
+      ? base.point(u * scale, v * sy)
+      : { x: x + u * scale, y: y + v * scale }
+  const low = toPage(left, bottom),
+    high = toPage(right, top)
   widget.set(
     key('Rect'),
     ctx.obj([
-      x + left * scale,
-      y + bottom * scale,
-      x + right * scale,
-      y + top * scale,
+      Math.min(low.x, high.x),
+      Math.min(low.y, high.y),
+      Math.max(low.x, high.x),
+      Math.max(low.y, high.y),
     ]),
   )
   if (widget.lookup(key('Subtype')) === key('Text')) return
@@ -309,14 +315,15 @@ export function placeWidget(widget, view, x, y, scale) {
       .decodeText()
       .replace(
         /(\d+(?:\.\d+)?)\s+Tf\b/g,
-        (_, size) => Number((+size * scale).toFixed(3)) + ' Tf',
+        (_, size) => Number((+size * Math.min(scale, sy)).toFixed(3)) + ' Tf',
       )
     widget.set(key('DA'), PDFString.of(value))
   }
-  if (!view.angle) return
+  const angle = (view.angle - (base?.angle || 0) + 360) % 360
+  if (!angle) return
   const style = widget.lookup(key('MK'))?.clone() || ctx.obj({})
   const rotation = style.lookup(key('R'))?.asNumber() || 0
-  style.set(key('R'), ctx.obj((rotation - view.angle + 360) % 360))
+  style.set(key('R'), ctx.obj((rotation - angle + 360) % 360))
   widget.set(key('MK'), style)
   function rotate(value, depth = 0) {
     const obj = ctx.lookup(value)
@@ -327,8 +334,14 @@ export function placeWidget(widget, view, x, y, scale) {
         ? matrix.asArray().map((n) => ctx.lookup(n).asNumber())
         : [1, 0, 0, 1, 0, 0]
       const rotated = []
-      for (let i = 0; i < 6; i += 2)
-        rotated.push(a * m[i] + c * m[i + 1], b * m[i] + d * m[i + 1])
+      for (let i = 0; i < 6; i += 2) {
+        const u = a * m[i] + c * m[i + 1],
+          v = b * m[i] + d * m[i + 1]
+        if (base) {
+          const [r, s, t, w] = base.matrix
+          rotated.push(r * u + s * v, t * u + w * v)
+        } else rotated.push(u, v)
+      }
       stream.dict.set(key('Matrix'), ctx.obj(rotated))
       return ctx.register(stream)
     }

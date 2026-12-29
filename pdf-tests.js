@@ -955,3 +955,195 @@ export async function checkAudit({ pdf, read, images }) {
   }
   console.log('PASS recadrage impair sans lissage en aperçu et export')
 }
+
+export async function check145({ pdf, read, images, render }) {
+  const wrap = (bytes) => new File([bytes], 'source.pdf')
+  const d = await PDFDocument.create()
+  d.addPage([300, 400]).drawText('A')
+  d.addPage([300, 400]).drawText('B')
+  d.addPage([300, 400])
+  d.setTitle('Titre')
+  d.setAuthor('Alice')
+  await d.attach(new Uint8Array([95, 38, 12]), 'archive.txt')
+  const source = wrap(
+    (await pdf(11, [wrap(await d.save())], ['1 Ouverture\n2 Suite']))[0],
+  )
+  for (const [id, args] of [
+    [5, []],
+    [7, ['Inversé']],
+    [4, ['3']],
+  ]) {
+    const [res] = await pdf(id, [source], args)
+    const doc = await read(wrap(res))
+    try {
+      const m = await doc.getMetadata(),
+        marks = await doc.getOutline()
+      assert(
+        doc.numPages === (id === 7 ? 3 : 2) &&
+          m.info.Title === 'Titre' &&
+          m.info.Author === 'Alice',
+        'propriétés perdues',
+      )
+      assert(
+        marks?.length === 2 &&
+          (await doc.getPageIndex(marks[0].dest[0])) === (id === 7 ? 2 : 0),
+        'signet invalide',
+      )
+      assert(
+        String((await doc.getAttachments())?.['archive.txt']?.content) ===
+          '95,38,12',
+        'annexe manquante',
+      )
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log(
+    'PASS propriétés, signets et annexes après tri et suppression de pages',
+  )
+  const overlay = await PDFDocument.create(),
+    page = overlay.addPage([300, 400])
+  const field = overlay.getForm().createTextField('Client')
+  field.setText('Bonjour Plume')
+  field.addToPage(page, { x: 10, y: 215, width: 222, height: 40 })
+  const noted = wrap(
+    (
+      await pdf(16, [wrap(await overlay.save())], ['1', '10', '22', 'Une note'])
+    )[0],
+  )
+  const base = await PDFDocument.create()
+  for (const angle of [0, 90, 180, 270])
+    base.addPage([350, 500]).setRotation(degrees(angle))
+  const [result] = await pdf(15, [wrap(await base.save()), noted], [])
+  const merged = await PDFDocument.load(result)
+  assert(
+    merged.getForm().getFields().length === 4,
+    'copie des champs superposés',
+  )
+  const doc = await read(wrap(result))
+  try {
+    for (let n = 1; n <= 4; n++) {
+      const p = await doc.getPage(n),
+        notes = await p.getAnnotations()
+      assert(
+        notes.some((x) => x.contentsObj?.str === 'Une note') &&
+          notes.some((x) => x.fieldValue === 'Bonjour Plume'),
+        'note ou champ absent',
+      )
+      const canvas = await render(doc, n, 1)
+      const pixels = canvas
+        .getContext('2d')
+        .getImageData(0, 0, canvas.width, canvas.height).data
+      assert(
+        pixels.filter((v, k) => k % 4 === 0 && v < 220).length > 250,
+        'superposition blanche',
+      )
+    }
+  } finally {
+    await doc.destroy()
+  }
+  console.log('PASS superposition de champs et notes sur quatre orientations')
+  const textOf = async (data) => {
+    const parsed = await read(wrap(data))
+    try {
+      return (await (await parsed.getPage(1)).getTextContent()).items
+        .map((item) => item.str)
+        .join('')
+        .normalize('NFC')
+    } finally {
+      await parsed.destroy()
+    }
+  }
+  const value = 'Élodie Łódź – Αθήνα – 東京'
+  for (const [id, files, params] of [
+    [21, [new File([value], 'nom.txt')], []],
+    [27, [], [value, 'Comptabilité', 'Candidature']],
+  ]) {
+    const [data] = await pdf(id, files, params)
+    const actual = await textOf(data)
+    for (const name of ['Élodie', 'Łódź', 'Αθήνα', '東京'])
+      assert(actual.includes(name), 'caractères manquants ' + name)
+  }
+  console.log(
+    'PASS noms internationaux dans le TXT et la lettre de candidature',
+  )
+  const receipt = document.createElement('canvas')
+  receipt.width = 1200
+  receipt.height = 480
+  const pen = receipt.getContext('2d')
+  pen.fillStyle = 'white'
+  pen.fillRect(0, 0, 1200, 480)
+  pen.fillStyle = 'black'
+  pen.font = '64px Arial'
+  for (const [index, line] of [
+    'Prix 450 € TTC',
+    'Total 1 200 €',
+    'Montant 350 €',
+    'Paiement : 50 €',
+  ].entries())
+    pen.fillText(line, 45, 95 + 105 * index)
+  const image = new File(
+    [await new Promise((ok) => receipt.toBlob(ok))],
+    'reçu.png',
+  )
+  const receiptFile = wrap((await pdf(23, [image], []))[0])
+  const [plain] = await pdf(25, [receiptFile], ['TXT'])
+  const [searchable] = await pdf(25, [receiptFile], ['PDF consultable'])
+  const countEuros = (text) => text.split('€').length - 1
+  assert(
+    countEuros(plain) > 0 &&
+      countEuros(plain) === countEuros(await textOf(searchable)),
+    'symbole euro OCR',
+  )
+  console.log(
+    'PASS conservation des symboles € reconnus dans le PDF consultable',
+  )
+  const [rotated] = await pdf(3, [source], ['1-2,2', '90'])
+  assert(
+    (await PDFDocument.load(rotated))
+      .getPages()
+      .map((p) => p.getRotation().angle)
+      .join(',') === '90,90,0',
+    'rotation double',
+  )
+  for (const v of ['1,5', '2.1', '-1', '']) {
+    let rejected = false
+    try {
+      await pdf(14, [source], [v])
+    } catch (e) {
+      rejected = e.message.includes('entier')
+    }
+    assert(rejected, 'numéro initial non entier')
+  }
+  assert(
+    (await textOf((await pdf(14, [source], ['0']))[0])).includes('0'),
+    'premier numéro zéro',
+  )
+  console.log('PASS rotation sans doublons et numérotation entière')
+  const colour = document.createElement('canvas')
+  colour.width = 320
+  colour.height = 180
+  const colourCtx = colour.getContext('2d', { willReadFrequently: true })
+  for (const alpha of [255, 128]) {
+    colourCtx.clearRect(0, 0, 320, 180)
+    colourCtx.fillStyle = alpha === 255 ? 'red' : '#ff000080'
+    colourCtx.fillRect(0, 0, 320, 180)
+    const solid = new File(
+      [await new Promise((ok) => colour.toBlob(ok))],
+      'rouge.png',
+    )
+    for (const preview of [true, false]) {
+      const [out] = await images(8, [solid], ['8'], preview)
+      const result = await createImageBitmap(out)
+      colourCtx.clearRect(0, 0, 320, 180)
+      colourCtx.drawImage(result, 0, 0)
+      result.close()
+      const pixels = colourCtx.getImageData(0, 0, 320, 180).data
+      assert(
+        pixels.every((x, k) => k % 4 !== 3 || Math.abs(x - alpha) <= 1),
+        'opacité du flou',
+      )
+    }
+  }
+  console.log('PASS flou sans halo, entrée opaque et semi-transparente')
+}
