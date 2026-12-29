@@ -1,4 +1,4 @@
-# Plume Studio 1.4.1
+# Plume Studio 1.4.2
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -31,7 +31,7 @@ Recherchez dans les 58 outils avec **⌘ K** ou **Ctrl K**, cliquez sur l’éto
 
 Chaque outil conserve un brouillon. Les paramètres, les textes saisis, les emplacements des fichiers et leur ordre sont enregistrés localement dans le profil de l’application, en clair, dans le dossier `drafts-v1`. Le brouillon contient aussi les images ajoutées, les signatures dessinées et le texte des blocs corrigés, y compris leur valeur d’origine. Le fichier source reste à son emplacement. Le résultat exporté est à enregistrer séparément.
 
-- Rouvrez l’outil ou sélectionnez **Brouillons** pour reprendre un travail. Si un original a changé de taille ou de date ou a été déplacé, rouvrez le fichier pour repartir sur une nouvelle sélection.
+- Rouvrez l’outil ou sélectionnez **Brouillons** pour reprendre un travail. L’éditeur PDF avancé mémorise aussi la dernière page consultée à partir de la version 1.4.2. Si un original a changé de taille ou de date ou a été déplacé, rouvrez le fichier pour repartir sur une nouvelle sélection.
 - La corbeille dans **Brouillons** permet de supprimer un brouillon sans modifier les fichiers d’origine.
 - Pour une session sans enregistrement persistant, décochez **Conserver les prochains changements après fermeture** avant de commencer. Les brouillons existants restent sur le disque jusqu’à leur suppression.
 - Une capture ou une photo prise directement dans Plume reste en mémoire pendant la session. Enregistrez le PDF avant de quitter.
@@ -53,6 +53,12 @@ Si la mention **Brouillon en mémoire pour cette session** apparaît, les change
 ## Utilisation
 
 Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les paramètres. Pour les PDF, cliquez sur **Aperçu du résultat** puis sur **Enregistrer**. Cliquez sur une page pour l’agrandir. Les vignettes de l’outil Organiser permettent de déplacer, dupliquer et retirer des pages. Utilisez Ctrl Z ou ⌘ Z pour annuler et Ctrl Y ou ⌘ Maj Z pour rétablir les modifications de l’ordre des pages.
+
+**Organiser les pages** attend que la liste des pages soit prête avant de créer le résultat. Vous pouvez lancer l’export pendant le chargement des vignettes.
+
+**Format de page** adapte le PDF en A4, A3 ou Lettre en conservant les champs de formulaire standard. Les tests couvrent les zones de texte et les cases à cocher. Pour les autres opérations, notamment la fusion ou la création de planches, vérifiez les formulaires après export. Certains lecteurs peuvent afficher un champ sans le reconnaître comme modifiable.
+
+Dans **Pièces jointes**, si deux noms deviennent identiques, le ZIP conserve les deux contenus sous des noms distincts, par exemple `note_1.txt` et `note_1 (2).txt`.
 
 Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
 
