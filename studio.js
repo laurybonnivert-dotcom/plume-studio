@@ -264,7 +264,8 @@ function openTool(i, title, ic, resume = false) {
           16: 'Cliquez pour positionner une note. Le PDF affichera une icône de commentaire.',
           20: 'Placez chaque champ sur la page et donnez-lui un nom unique.',
           1: 'Ajoutez au moins deux PDF.',
-          5: 'Vérifiez le résultat avant utilisation. Les pages presque blanches sont retirées.',
+          5: 'Seules les pages entièrement blanches sans texte ni annotation sont retirées. Vérifiez le résultat avant de l’enregistrer.',
+          18: 'Les informations existantes sont préremplies. Videz un champ pour effacer sa valeur.',
           11: 'Remplace les signets par une liste simple.',
           15: 'Deux PDF. Le second se superpose au premier.',
           21: 'TXT, DOCX (titres, images, tableaux) ou image.',
@@ -335,7 +336,8 @@ function openTool(i, title, ic, resume = false) {
     original = el('div', ''),
     edited = el('div', '')
   const isEditor = !tab && [12, 16, 20].includes(i),
-    isGrid = !tab && i === 0
+    isGrid = !tab && i === 0,
+    isMetadata = !tab && i === 18
   const run = $('#run'),
     cancel = el('button', 'Annuler'),
     trial = el('button', 'Aperçu · 6 s')
@@ -367,7 +369,9 @@ function openTool(i, title, ic, resume = false) {
     version = 0,
     timer,
     selected = 0
-  let pdfPage,
+  let metaEdits = isMetadata ? [false, false, false] : undefined,
+    metadataReady,
+    pdfPage,
     orderReady,
     dirty = false,
     saveTimer,
@@ -376,7 +380,15 @@ function openTool(i, title, ic, resume = false) {
     clearTimeout(saveTimer)
     if (!dirty || restoring || !pick.isConnected) return
     try {
-      const ok = storeDraft(draftKey, files, inputs, saved, selected, pdfPage)
+      const ok = storeDraft(
+        draftKey,
+        files,
+        inputs,
+        saved,
+        selected,
+        pdfPage,
+        metaEdits,
+      )
       saveLabel.textContent = ok
         ? '✓ Brouillon enregistré sur cet appareil'
         : 'Brouillon en mémoire pour cette session'
@@ -392,6 +404,12 @@ function openTool(i, title, ic, resume = false) {
     clearTimeout(saveTimer)
     saveTimer = setTimeout(flush, 350)
   }
+  if (isMetadata)
+    inputs.forEach((f, j) =>
+      f.addEventListener('input', () => {
+        metaEdits[j] = true
+      }),
+    )
   $('#options').addEventListener('input', change)
   stage.addEventListener('draft-change', () => {
     resetOutput()
@@ -433,6 +451,12 @@ function openTool(i, title, ic, resume = false) {
     if (!restore) {
       saved.length = 0
       pdfPage = undefined
+      if (isMetadata) {
+        metaEdits.fill(false)
+        inputs.forEach((f) => {
+          f.value = ''
+        })
+      }
       change()
     }
     $('#files').replaceChildren()
@@ -476,6 +500,20 @@ function openTool(i, title, ic, resume = false) {
     const f = files[selected]
     if (!f) return
     try {
+      if (isMetadata) {
+        metadataReady = (async () => {
+          const doc = await PDF.load(await f.arrayBuffer(), {
+            updateMetadata: false,
+          })
+          if (seq !== generation) return
+          const values = [doc.getTitle(), doc.getAuthor(), doc.getSubject()]
+          inputs.forEach((input, j) => {
+            if (!metaEdits[j]) input.value = values[j] ?? ''
+          })
+        })()
+        await metadataReady
+        if (seq !== generation) return
+      }
       if (!tab && i === 30) {
         const doc = await read(f)
         if (seq !== generation) {
@@ -723,6 +761,8 @@ function openTool(i, title, ic, resume = false) {
         files = d.files.slice()
         selected = d.selected || 0
         pdfPage = d.pdfPage
+        if (isMetadata)
+          metaEdits = d.metaEdits?.slice() ?? d.values.map(Boolean)
         saveLabel.textContent = 'Brouillon restauré'
         display(true)
       })
@@ -771,7 +811,10 @@ function openTool(i, title, ic, resume = false) {
         await orderReady
         await tick()
       }
-      const v = inputs.map((x) => x.value.trim())
+      if (isMetadata) await metadataReady
+      const v = inputs.map((x, j) =>
+        isMetadata && !metaEdits[j] ? undefined : x.value.trim(),
+      )
       if (tab === 2 && !sample) {
         msg(await nativePDF.video(files, i, v, false))
         return
@@ -1280,6 +1323,16 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
             }
             continue
           }
+          if (i === 5) {
+            const text = await p.getTextContent()
+            if (
+              text.items.some((item) => item.str?.trim()) ||
+              (await p.getAnnotations()).length
+            ) {
+              rows.push(j - 1)
+              continue
+            }
+          }
           const scale =
             i === 24
               ? +b
@@ -1293,7 +1346,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
             const data = cv
               .getContext('2d')
               .getImageData(0, 0, cv.width, cv.height).data
-            if (data.some((x, k) => k % 4 !== 3 && x < 240)) rows.push(j - 1)
+            if (data.some((x, k) => k % 4 !== 3 && x !== 255)) rows.push(j - 1)
           }
           if (i === 24)
             z.file(
@@ -1527,9 +1580,9 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     }
   }
   if (i === 18) {
-    src.setTitle(a)
-    src.setAuthor(b)
-    src.setSubject(c)
+    if (a !== undefined) src.setTitle(a)
+    if (b !== undefined) src.setAuthor(b)
+    if (c !== undefined) src.setSubject(c)
   }
   if ([13, 14, 17].includes(i))
     for (const [k, pg] of pages.entries()) {
@@ -1667,6 +1720,57 @@ window.selftest = async () => {
     }
     throw Error(label + ' ' + ($('#msg')?.textContent || ''))
   }
+  const pale = await PDF.create()
+  pale.setTitle('Titre initial')
+  pale.setAuthor('Mme Exemple')
+  pale.setSubject('Sujet à conserver')
+  pale.addPage().drawText('Document')
+  pale.addPage().drawText('Texte pâle', { color: rgb(0.95, 0.95, 0.95) })
+  pale
+    .addPage()
+    .drawRectangle({
+      x: 130,
+      y: 230,
+      width: 36,
+      height: 15,
+      color: rgb(0.97, 0.97, 0.97),
+    })
+  pale.addPage()
+  const paleFile = new File([await pale.save()], 'pale.pdf')
+  const [cleaned] = await pdf(5, [paleFile], [])
+  if ((await PDF.load(cleaned)).getPageCount() !== 3)
+    throw Error('Contenu clair supprimé')
+  console.log(
+    'PASS conservation des textes et motifs pâles, suppression de la page vide',
+  )
+  home(0)
+  openTool(18, 'Métadonnées')
+  $('#pick').addFiles([paleFile])
+  const meta = Array.from(document.querySelectorAll('#options input'))
+  await waitUntil(
+    () =>
+      meta[1].value === 'Mme Exemple' && meta[2].value === 'Sujet à conserver',
+    'Métadonnées absentes',
+  )
+  const setMeta = async (i, value) => {
+    meta[i].value = value
+    meta[i].dispatchEvent(new Event('input', { bubbles: true }))
+    await $('#run').onclick()
+    return PDF.load(await (await fetch($('#out a').href)).arrayBuffer())
+  }
+  const changed = await setMeta(0, 'Nouveau titre')
+  if (
+    changed.getTitle() !== 'Nouveau titre' ||
+    changed.getAuthor() !== 'Mme Exemple' ||
+    changed.getSubject() !== 'Sujet à conserver'
+  )
+    throw Error('Métadonnées écrasées')
+  const cleared = await setMeta(1, '')
+  if (cleared.getAuthor() || cleared.getSubject() !== 'Sujet à conserver')
+    throw Error('Effacement volontaire impossible')
+  console.log(
+    'PASS préremplissage, modification et effacement ciblé des métadonnées',
+  )
   // The permission prompt may finish after the user has left the camera.
   home(0)
   openTool(29, 'Scanner ou photo')
