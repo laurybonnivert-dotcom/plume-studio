@@ -366,7 +366,8 @@ function openTool(i, title, ic, resume = false) {
     version = 0,
     timer,
     selected = 0
-  let dirty = false,
+  let orderReady,
+    dirty = false,
     saveTimer,
     restoring = false
   const flush = () => {
@@ -421,6 +422,12 @@ function openTool(i, title, ic, resume = false) {
     before()
     before = () => {}
     resetOutput()
+    if (isGrid) {
+      orderReady = null
+      inputs[0].disabled = true
+      // An empty saved order means all pages, even if the user leaves during loading.
+      if (!restore) inputs[0].value = ''
+    }
     if (!restore) {
       saved.length = 0
       change()
@@ -488,7 +495,22 @@ function openTool(i, title, ic, resume = false) {
         return
       }
       if (isEditor || isGrid) {
-        const doc = await read(f)
+        if (isGrid) {
+          msg('Lecture de la liste des pages…')
+          orderReady = read(f).then((doc) => {
+            if (seq === generation) {
+              if (!restore || !inputs[0].value.trim())
+                inputs[0].value = Array.from(
+                  { length: doc.numPages },
+                  (_, n) => n + 1,
+                ).join(', ')
+              inputs[0].disabled = false
+              msg('')
+            }
+            return doc
+          })
+        }
+        const doc = await (isGrid ? orderReady : read(f))
         if (seq !== generation) {
           doc.loadingTask?.destroy()
           return
@@ -710,7 +732,7 @@ function openTool(i, title, ic, resume = false) {
   }
   run.onclick = () => processFiles(false)
   async function processFiles(sample) {
-    if (busy) return
+    if (busy || restoring || !pick.isConnected) return
     busy = true
     clearTimeout(timer)
     resetOutput()
@@ -736,6 +758,10 @@ function openTool(i, title, ic, resume = false) {
     try {
       if (!files.length && !(tab === 0 && i === 27))
         throw Error('Ajoutez un fichier.')
+      if (isGrid) {
+        await orderReady
+        await tick()
+      }
       const v = inputs.map((x) => x.value.trim())
       if (tab === 2 && !sample) {
         msg(await nativePDF.video(files, i, v, false))
@@ -1639,6 +1665,15 @@ window.selftest = async () => {
   home(0)
   openTool(0, 'Organiser les pages')
   $('#pick').addFiles([f])
+  await $('#run').onclick()
+  const immediate = await PDF.load(
+    await (await fetch($('#out a').href)).arrayBuffer(),
+  )
+  if (immediate.getPageCount() !== 3)
+    throw Error('Export lancé avant lecture des pages incomplet')
+  console.log(
+    'PASS export immédiat des trois pages sans attendre les vignettes',
+  )
   await waitUntil(
     () => document.querySelectorAll('.sheets img[src]').length === 3,
     'Vignettes absentes',
