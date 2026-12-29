@@ -1,5 +1,28 @@
 # Historique
 
+## 1.4.3
+
+Cette version corrige les neuf problèmes reproduits pendant la vérification de Plume Studio 1.4.2.
+
+### Documents PDF
+
+- **Pages par feuille** conserve les champs interactifs et leurs valeurs dans les grilles de 2, 4 et 9 pages, y compris les pages tournées ou composées uniquement de champs.
+- **Fusionner, Organiser et Extraire** conservent les formulaires standard. Les champs homonymes de deux documents et les champs d’une page dupliquée reçoivent des noms distincts pour rester indépendants.
+- **Organiser les pages** conserve aussi les propriétés du document et ses pièces jointes.
+- **Métadonnées** affiche le titre, l’auteur et le sujet existants. Seuls les champs modifiés sont mis à jour. Vider volontairement un champ efface sa valeur.
+- **Retirer les pages blanches** conserve les textes, les annotations et les motifs très pâles. Une page de scan légèrement grisée peut donc rester dans le résultat.
+- **Éditeur PDF avancé** accepte les espaces fines insécables des montants en français et les convertit en espaces ordinaires pour les polices standard.
+- **Aperçu et export** s’ouvre sur la page active de l’éditeur.
+
+### Images et vidéos
+
+- Les réglages numériques des images acceptent la virgule ou le point, par exemple 85,5 %.
+- Le recadrage des vidéos conserve au moins deux pixels par axe, y compris pour un recadrage à 1 %.
+
+Les tests de formulaire portent sur les champs de texte et les cases à cocher standard. Si un ancien export est incomplet, recommencez depuis l’original. La mise à jour ne répare pas les fichiers déjà exportés.
+
+Mise à jour proposée depuis **Mises à jour → Vérifier maintenant** ou par la recherche automatique. Les installateurs Mac Apple Silicon et Windows x64 sont fournis sans certificat de distribution Apple ou Microsoft.
+
 ## 1.4.2
 
 Cette version corrige quatre problèmes PDF signalés en 1.4.1.
