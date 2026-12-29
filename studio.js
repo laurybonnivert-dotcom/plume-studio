@@ -11,12 +11,12 @@ import * as js from 'pdfjs-dist/legacy/build/pdf.mjs'
 import Zip from 'jszip'
 import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
-import { inspect, picture } from './preview'
+import { inspect, picture, decodeText } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { pageTransfer, placeWidget } from './pdf-pages'
+import { pageTransfer, placeWidget, mergedFiles } from './pdf-pages'
 import {
   checkPDF,
   fixture,
@@ -27,6 +27,7 @@ import {
   checkSheetForms,
   checkAudit,
   check145,
+  check146,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -276,15 +277,15 @@ function openTool(i, title, ic, resume = false) {
           12: 'Cliquez sur la page pour placer le texte. Ajoutez plusieurs éléments avant de vérifier le résultat.',
           16: 'Cliquez pour positionner une note. Le PDF affichera une icône de commentaire.',
           20: 'Placez chaque champ sur la page et donnez-lui un nom unique.',
-          1: 'Ajoutez au moins deux PDF.',
+          1: 'Ajoutez au moins deux PDF. Les signets et les pièces jointes seront conservés.',
           5: 'Seules les pages entièrement blanches sans texte ni annotation sont retirées. Vérifiez le résultat avant de l’enregistrer.',
           18: 'Les informations existantes sont préremplies. Videz un champ pour effacer sa valeur.',
           11: 'Remplace les signets par une liste simple.',
-          15: 'Deux PDF. Le second se superpose au premier avec ses champs et ses notes.',
+          15: 'Choisissez deux PDF de même longueur, ou une seule page en deuxième position pour la répéter sur toutes les pages. Les champs et les notes sont conservés.',
           21: 'TXT, DOCX (titres, images, tableaux) ou image.',
           22: 'Word conserve les sauts de page et les tailles de texte approximatives. Pour un scan, utilisez OCR.',
           26: 'Le mode sans perte conserve le texte et les liens. Les autres modes transforment les pages en images JPEG.',
-          27: 'Ajoutez votre CV et vos justificatifs PDF après la lettre.',
+          27: 'Ajoutez votre CV et vos justificatifs PDF après la lettre. Vérifiez aussi leurs pièces jointes avant tout envoi.',
           28: 'Capture le premier écran après avoir masqué la fenêtre.',
           30: 'Ouvrez un PDF pour corriger son texte, ajouter des éléments, remplir ou signer le document.',
           29: 'Numérisez avec l’utilitaire du système, puis ajoutez l’image enregistrée.',
@@ -494,6 +495,18 @@ function openTool(i, title, ic, resume = false) {
       change()
     }
     $('#files').replaceChildren()
+    const gifs = files.filter(
+      (f) => f.type === 'image/gif' || /\.gif$/i.test(f.name),
+    )
+    if (gifs.length) {
+      const warning = el(
+        'p',
+        'GIF · Si votre fichier est animé, seule la première image sera traitée. Le résultat sera fixe.',
+      )
+      warning.setAttribute('role', 'status')
+      warning.className = 'gifNotice'
+      $('#files').append(warning)
+    }
     stage.replaceChildren()
     msg('')
     selected = Math.min(selected, Math.max(0, files.length - 1))
@@ -612,7 +625,7 @@ function openTool(i, title, ic, resume = false) {
           const player = panel.firstChild,
             at = el('button', 'Démarrer à cette position')
           at.onclick = () => {
-            inputs[0].value = player.currentTime.toFixed(2)
+            inputs[0].value = String(player.currentTime)
             change()
             resetOutput()
           }
@@ -1039,28 +1052,61 @@ async function ocr() {
     },
   })
 }
-// Extend the actual edge pixels (including their alpha) before applying
-// the Gaussian kernel. Transparent pixels outside a bare canvas cause halos.
+// Bound the temporary surface independently of panorama width. Overlap tiles
+// by four standard deviations so only real image edges need to be extended.
 function blurImage(ctx, im, radius) {
   const { width: w, height: h } = ctx.canvas
   const border = Math.ceil(radius * 4) + 2
-  const pad = canvas(w + 2 * border, h + 2 * border)
-  const g = pad.getContext('2d')
-  g.drawImage(im, border, border, w, h)
-  g.imageSmoothingEnabled = false
-  for (const [edge, at] of [
-    [border, 0],
-    [border + w - 1, border + w],
-  ])
-    g.drawImage(pad, edge, border, 1, h, at, border, border, h)
-  for (const [edge, at] of [
-    [border, 0],
-    [border + h - 1, border + h],
-  ])
-    g.drawImage(pad, 0, edge, pad.width, 1, 0, at, pad.width, border)
-  ctx.filter = 'blur(' + radius + 'px)'
-  ctx.drawImage(pad, -pad.width / 2, -pad.height / 2)
-  pad.width = 0
+  const tile = 2048
+  ctx.resetTransform()
+  for (let y = 0; y < h; y += tile)
+    for (let x = 0; x < w; x += tile) {
+      const tw = Math.min(tile, w - x),
+        th = Math.min(tile, h - y)
+      const pad = canvas(tw + 2 * border, th + 2 * border)
+      const g = pad.getContext('2d')
+      const left = border - x,
+        top = border - y,
+        right = left + w,
+        bottom = top + h
+      g.drawImage(im, left, top, w, h)
+      g.imageSmoothingEnabled = false
+      if (left > 0)
+        g.drawImage(pad, left, 0, 1, pad.height, 0, 0, left, pad.height)
+      if (right < pad.width)
+        g.drawImage(
+          pad,
+          right - 1,
+          0,
+          1,
+          pad.height,
+          right,
+          0,
+          pad.width - right,
+          pad.height,
+        )
+      if (top > 0) g.drawImage(pad, 0, top, pad.width, 1, 0, 0, pad.width, top)
+      if (bottom < pad.height)
+        g.drawImage(
+          pad,
+          0,
+          bottom - 1,
+          pad.width,
+          1,
+          0,
+          bottom,
+          pad.width,
+          pad.height - bottom,
+        )
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x, y, tw, th)
+      ctx.clip()
+      ctx.filter = 'blur(' + radius + 'px)'
+      ctx.drawImage(pad, x - border, y - border)
+      ctx.restore()
+      pad.width = 0
+    }
 }
 async function images(i, fs, [a, b], preview = false) {
   if (i === 11) return pdf(23, fs, [])
@@ -1182,14 +1228,20 @@ async function letter(d, txt) {
   const font = d.embedStandardFont('Helvetica'),
     allowed = new Set(font.getCharacterSet())
   const normalized = standardText(txt)
-  // Use Chromium's shaped text and embedded font subsets outside WinAnsi.
+  // Keep tab stops and space-aligned columns in a fixed-width layout.
+  const columns = /\t| {2,}|^ /m.test(txt)
   if (
+    columns ||
     Array.from(normalized).some(
       (ch) => !(/\s/.test(ch) || allowed.has(ch.codePointAt(0))),
     )
   ) {
     const block = document.createElement('div')
     block.style.whiteSpace = 'pre-wrap'
+    if (columns) {
+      block.style.fontFamily = 'monospace, "Noto Sans JP"'
+      block.style.tabSize = '8'
+    }
     block.textContent = normalized
     const rendered = await PDF.load(await nativePDF.printWord(block.outerHTML))
     for (const page of await d.copyPages(rendered, rendered.getPageIndices()))
@@ -1302,19 +1354,21 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   const d = await PDF.create(),
     z = new Zip(),
     f = fs[0]
-  async function append(file) {
+  async function append(file, merge) {
     const src = await PDF.load(await file.arrayBuffer())
-    const transfer = pageTransfer(src, d)
+    const transfer = pageTransfer(src, d, undefined, false, merge)
     for (const page of src.getPages()) transfer.append(page)
   }
   if (i === 1 || i === 27) {
+    const merge = mergedFiles(d, attachmentName)
     if (i === 27)
       await letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
     else if (fs.length < 2) throw Error('Choisissez deux PDF ou plus.')
     for (const [k, file] of fs.entries()) {
       await tick(k, fs.length, 'Fichier')
-      await append(file)
+      await append(file, merge)
     }
+    merge.finish()
     return save(d)
   }
   if ([21, 23, 28, 29].includes(i)) {
@@ -1322,7 +1376,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       await tick(k, fs.length, 'Fichier')
       if (/\.docx$/i.test(file.name))
         return [await wordToPdf(file), 'Plume.pdf']
-      else if (/\.txt$/i.test(file.name)) await letter(d, await file.text())
+      else if (/\.txt$/i.test(file.name))
+        await letter(d, await decodeText(file))
       else {
         const im = await createImageBitmap(file),
           cv = canvas(im.width, im.height)
@@ -1354,7 +1409,10 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
         for (const [k, file] of Object.entries(
           (await doc.getAttachments()) || {},
         ))
-          z.file(attachmentName(k, used), file.content)
+          z.file(
+            attachmentName(file.filename || file.rawFilename || k, used),
+            file.content,
+          )
         return await pack(z)
       }
       let imgNo = 0
@@ -1617,7 +1675,9 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const entries = t ? [...saved, [a, b, c, t, u]] : saved
     if (!entries.length) throw Error('Ajoutez un élément.')
     for (const [a, b, c, t, u] of entries) {
-      const pg = pages[check(a, n) - 1],
+      if (!/^\d+$/.test(String(a).trim()) || +a < 1 || +a > n)
+        throw Error(`Indiquez un numéro de page entier entre 1 et ${n}.`)
+      const pg = pages[Number(a) - 1],
         box = pg.getCropBox(),
         angle = (pg.getRotation().angle + 360) % 360
       const fx = check(b, 99, 0) / 100,
@@ -1668,10 +1728,15 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 15) {
     if (fs.length !== 2) throw Error('Ajoutez deux PDF.')
     const other = await PDF.load(await fs[1].arrayBuffer())
+    const count = other.getPageCount()
+    if (count !== n && count !== 1)
+      throw Error(
+        `Le premier PDF contient ${n} page${n > 1 ? 's' : ''} et le second ${count}. Choisissez deux PDF de même longueur ou une seule page à répéter en second.`,
+      )
     const transfer = pageTransfer(other, src, [])
     for (const k of ids) {
       const pg = pages[k]
-      const overlay = other.getPage(k % other.getPageCount())
+      const overlay = other.getPage(count === 1 ? 0 : k)
       const base = layout(pg),
         layer = layout(overlay)
       transfer.widgets(overlay, pg, (widget) =>
@@ -1728,6 +1793,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await check146({ pdf, read, images })
   await check145({ pdf, read, images, render })
   await checkAudit({ pdf, read, images })
   await checkSheetForms({ pdf, read, render })
@@ -1912,6 +1978,29 @@ window.selftest = async () => {
   console.log(
     'PASS coordonnées décimales en aperçu et annonce de la largeur vidéo',
   )
+  home(1)
+  openTool(7, 'Noir et blanc')
+  const gifData = Uint8Array.fromBase64(
+    'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+  )
+  $('#pick').addFiles([new File([gifData], 'anim.gif', { type: 'image/gif' })])
+  if (!$('#files .gifNotice')?.textContent.includes('première image'))
+    throw Error('Avertissement GIF absent')
+  console.log('PASS avertissement GIF avant traitement')
+  home(2)
+  openTool(11, 'Extraire une image')
+  $('#pick').addFiles([new File([], 'clip.mp4', { type: 'video/mp4' })])
+  const player = $('#view video')
+  for (const t of [0.499, 2.997]) {
+    Object.defineProperty(player, 'currentTime', {
+      value: t,
+      configurable: true,
+    })
+    $('#view button').click()
+    if (Number($('#options input').value) !== t)
+      throw Error('Position vidéo arrondie')
+  }
+  console.log('PASS position vidéo à la milliseconde')
   // The permission prompt may finish after the user has left the camera.
   home(0)
   openTool(29, 'Scanner ou photo')

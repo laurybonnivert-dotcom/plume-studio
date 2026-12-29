@@ -2,6 +2,24 @@ import Zip from 'jszip'
 import { extractRawText } from 'mammoth/mammoth.browser'
 const make = (tag, text = '') =>
   Object.assign(document.createElement(tag), { textContent: text })
+// Use the same decoder for the original preview and the exported document.
+// A valid UTF-8 stream takes precedence over legacy Western Windows text.
+export async function decodeText(source) {
+  const bytes = new Uint8Array(await source.arrayBuffer())
+  let text
+  if (bytes[0] === 255 && bytes[1] === 254)
+    text = new TextDecoder('utf-16le').decode(bytes)
+  else if (bytes[0] === 254 && bytes[1] === 255)
+    text = new TextDecoder('utf-16be').decode(bytes)
+  else {
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      text = new TextDecoder('windows-1252').decode(bytes)
+    }
+  }
+  return text.replace(/\r\n?/g, '\n')
+}
 export function picture(host, source, tag = 'img') {
   const m = make(tag),
     url = source.videoRef ? source.url : URL.createObjectURL(source)
@@ -113,7 +131,7 @@ export async function inspect(
       suffix === 'docx'
         ? (await extractRawText({ arrayBuffer: await source.arrayBuffer() }))
             .value
-        : await source.text()
+        : await decodeText(source)
     host.replaceChildren(
       make(
         'p',

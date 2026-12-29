@@ -167,10 +167,10 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
         '+faststart',
       )
     } else {
-      // Preserve timestamps up to the seek point. The still filter samples
-      // the frame already on screen at t=0, including the last frame.
-      if (id === 11) args.push('-noaccurate_seek')
-      if ([0, 11, 12].includes(id)) args.push('-ss', String(num(a)))
+      // Keep the frame already on screen when the requested start falls
+      // between two frames. The filters below discard the negative time.
+      if ([0, 11, 12].includes(id))
+        args.push('-noaccurate_seek', '-ss', String(num(a)))
       args.push('-protocol_whitelist', 'file', '-i', paths[0])
       if (id !== 9) args.push('-map', '0:V:0')
       if (![9, 10, 11, 12].includes(id)) args.push('-map', '0:a:0?')
@@ -178,6 +178,13 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
         args.push('-t', String(Math.min(num(b, 0.01), preview ? 6 : 86400)))
     }
     const vf = []
+    if (id === 0) {
+      // A finer time step lets even a very short cut retain the last frame.
+      vf.push(
+        "fps='if(lt(source_fps,20),30,source_fps)':start_time=0:round=up:eof_action=pass",
+      )
+      args.push('-af', 'atrim=start=0')
+    }
     if (id === 2) {
       // Chroma subsampling needs even dimensions. Avoid rounding a small crop down to zero.
       const edge = (axis, value) =>
@@ -193,8 +200,10 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
             : 'transpose=2',
       )
     if (id === 4) {
-      vf.push('setpts=PTS/' + num(a, 0.5, 2))
-      args.push('-af', 'atempo=' + num(a, 0.5, 2))
+      const rate = num(a, 0.5, 2)
+      // Scale the output frame rate too, including the last frame's duration.
+      vf.push('settb=AVTB,setpts=PTS/' + rate + ',fps=source_fps*' + rate)
+      args.push('-af', 'atempo=' + rate)
     }
     if (id === 5) {
       if (preview) args.splice(args.indexOf('-i'), 0, '-t', '6')
@@ -211,7 +220,10 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
         "fps=1:start_time=0:round=up:eof_action=pass,scale='max(1,round(ih*dar))':ih,setsar=1",
       )
     }
-    if (id === 12) vf.push("fps=12,scale=480:'max(1,round(480/dar))',setsar=1")
+    if (id === 12)
+      vf.push(
+        "fps=12:start_time=0:round=up:eof_action=pass,scale=480:'max(1,round(480/dar))',setsar=1",
+      )
     if (id === 13) vf.push('hue=s=0')
     if (![1, 9, 11, 12].includes(id)) {
       vf.push('pad=ceil(iw/2)*2:ceil(ih/2)*2')
