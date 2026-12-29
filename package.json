@@ -1,6 +1,6 @@
 {
   "name": "plume-studio",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "",
   "scripts": {
     "test": "node update-test.cjs && bash test.sh && node video-test.cjs",
