@@ -1,4 +1,4 @@
-# Plume Studio 1.4.0
+# Plume Studio 1.4.1
 
 Application de bureau en français pour traiter localement des PDF, des images et des vidéos. Les modèles de reconnaissance de texte français et anglais sont fournis.
 
@@ -42,11 +42,11 @@ Chaque outil conserve un brouillon. Les paramètres, les textes saisis, les empl
 
 1. Ouvrez **Éditeur PDF avancé** depuis l’accueil ou l’onglet **PDF**, puis déposez un fichier.
 2. Choisissez **Corriger**, cliquez dans un cadre bleu et saisissez le remplacement dans **Propriétés**. Seuls les blocs horizontaux détectés sont accessibles. Les polices latines standard peuvent différer de l’original. Si le texte dépasse, réduisez sa taille ou ajoutez un saut de ligne. Pour un scan, utilisez d’abord l’outil OCR afin d’en extraire le texte.
-3. Ajoutez du texte, une image, une annotation dessinée ou une signature manuscrite. La signature est un dessin sans certificat numérique. Pour créer un formulaire, donnez un nom unique à chaque champ ou case à cocher.
+3. Ajoutez du texte, une image, une annotation dessinée ou une signature manuscrite. La signature est un dessin sans certificat numérique. Pour créer un formulaire, donnez un nom unique à chaque champ ou case à cocher. Les copies reçoivent automatiquement un nom distinct.
 4. Cliquez sur un ajout pour le déplacer et tirez la poignée en bas à droite pour le redimensionner. Utilisez les flèches du clavier pour le positionner précisément. Avec le focus sur la page, utilisez **⌘/Ctrl Z** pour annuler, **⌘/Ctrl Maj Z** pour rétablir et **⌘/Ctrl D** pour dupliquer.
 5. Cliquez sur **Aperçu et export**, vérifiez les pages puis cliquez sur **Enregistrer** pour créer une copie.
 
-**Masquage.** Pour cacher une information dans la copie exportée, choisissez **Masquer** et couvrez entièrement la zone. La présence d’un masque convertit toutes les pages en images, sans texte sélectionnable, liens, pièces jointes ni champs interactifs. Vérifiez le fichier obtenu avant de le partager. L’original et le brouillon contiennent toujours les données initiales. Une correction de texte ou un rectangle ordinaire ne garantit aucune confidentialité.
+**Masquage.** Pour cacher une information dans la copie exportée, choisissez **Masquer** et couvrez entièrement la zone. La présence d’un masque convertit toutes les pages en images, sans texte sélectionnable, liens, pièces jointes ni champs interactifs. Vérifiez le fichier obtenu avant de le partager. L’original et le brouillon contiennent toujours les données initiales. Une correction de texte, un rectangle ordinaire ou un recadrage ne garantit aucune confidentialité. Le recadrage laisse le contenu hors cadre dans le fichier.
 
 Si la mention **Brouillon en mémoire pour cette session** apparaît, les changements ne seront pas restaurés après fermeture. Cela peut arriver avec des images volumineuses. Enregistrez le PDF avant de quitter.
 
@@ -54,9 +54,9 @@ Si la mention **Brouillon en mémoire pour cette session** apparaît, les change
 
 Sélectionnez un onglet puis un outil. Déposez vos fichiers et ajustez les paramètres. Pour les PDF, cliquez sur **Aperçu du résultat** puis sur **Enregistrer**. Cliquez sur une page pour l’agrandir. Les vignettes de l’outil Organiser permettent de déplacer, dupliquer et retirer des pages. Utilisez Ctrl Z ou ⌘ Z pour annuler et Ctrl Y ou ⌘ Maj Z pour rétablir les modifications de l’ordre des pages.
 
-Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
+Pour les retouches d’image, l’aperçu se met à jour après une courte pause. Son côté le plus long est limité à 1 280 pixels. L’export utilise les dimensions demandées. Dans un lot, choisissez un fichier pour l’examiner. Après traitement, parcourez les résultats dans le menu de l’archive ZIP.
 
-Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips.
+Pour les vidéos, cliquez sur **Aperçu · 6 s** pour vérifier un extrait, puis sur **Exporter** pour choisir la destination. L’assemblage montre au maximum deux secondes de chacun des trois premiers clips. Les durées et positions acceptent la virgule ou le point, par exemple 2,5 secondes.
 
 ![Comparaison d’un extrait avant et après passage en noir et blanc](comparaison.png)
 
