@@ -1,4 +1,4 @@
-import { PDFDocument, rgb, degrees } from 'pdf-lib'
+import { PDFDocument, rgb, degrees, PDFPageLeaf, PDFStream } from 'pdf-lib'
 import { blocks } from './pdf-text'
 import { exportPDF } from './pdf-export'
 const assert = (ok, label) => {
@@ -731,4 +731,227 @@ export async function checkSheetForms({ pdf, read, render }) {
   console.log(
     'PASS formulaires visibles et modifiables sur les planches de 2, 4 et 9 pages, quatre rotations',
   )
+}
+
+export async function checkAudit({ pdf, read, images }) {
+  const wrap = (bytes) => new File([bytes], 'exemple.pdf')
+  const d = await PDFDocument.create()
+  const a = d.addPage([300, 400]),
+    b = d.addPage([300, 400]),
+    ctx = d.context
+  a.drawText('Intro', { x: 40, y: 200 })
+  b.drawText('Uniquement page B', { x: 40, y: 210 })
+  const dest = [b.ref, 'Fit']
+  for (const target of [
+    { Dest: dest },
+    { A: { S: 'GoTo', D: dest } },
+    { Dest: ctx.obj('cible') },
+  ]) {
+    a.node.addAnnot(
+      ctx.register(
+        ctx.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: [20, 20, 90, 90],
+          P: a.ref,
+          ...target,
+        }),
+      ),
+    )
+  }
+  d.catalog.set(ctx.obj('Dests'), ctx.obj({ cible: dest }))
+  const file = wrap(
+    (await pdf(11, [wrap(await d.save())], ['1 Ouverture\n2 Suite']))[0],
+  )
+  const stream = b.node.Contents().lookup(0).getContents()
+  for (const [id, args] of [
+    [4, ['2']],
+    [6, ['1']],
+    [0, ['1']],
+    [0, ['2,1']],
+    [0, ['1,2,1']],
+  ]) {
+    const [bytes] = await pdf(id, [file], args)
+    const result = await PDFDocument.load(bytes)
+    const doc = await read(wrap(bytes))
+    try {
+      const objects = result.context.enumerateIndirectObjects()
+      assert(
+        objects.filter(([, o]) => o instanceof PDFPageLeaf).length ===
+          doc.numPages,
+        'page cachée',
+      )
+      const pos = args[0].split(',').indexOf('1') + 1
+      const links = await (await doc.getPage(pos || 1)).getAnnotations()
+      const marks = (await doc.getOutline()) || []
+      if (doc.numPages === 1) {
+        assert(!links.length, 'lien vers une page absente')
+        assert(
+          !objects.some(
+            ([, o]) =>
+              o instanceof PDFStream &&
+              String(o.getContents()) === String(stream),
+          ),
+          'contenu de page écartée',
+        )
+        if (id === 0)
+          assert(
+            marks.length === 1 && marks[0].title === 'Ouverture',
+            'signet écarté',
+          )
+      } else {
+        const target = args[0].split(',').indexOf('2')
+        assert(links.length === 3 && marks.length === 2, 'signets et liens')
+        for (const link of [...links, marks[1]])
+          assert(
+            (await doc.getPageIndex(link.dest[0])) === target,
+            'mauvaise destination',
+          )
+      }
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log(
+    'PASS liens internes, signets et absence du contenu de la page retirée',
+  )
+  const tagged = await PDFDocument.create()
+  tagged.addPage()
+  tagged.setAuthor('Ancien nom')
+  const context = tagged.context
+  const xml =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Author="Ancien nom" pdf:Keywords="conserver"><dc:creator><rdf:Seq><rdf:li>Ancien nom</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>'
+  for (const kind of ['stream', 'flateStream']) {
+    const packet = context[kind](new TextEncoder().encode(xml), {
+      Type: 'Metadata',
+      Subtype: 'XML',
+    })
+    const ref = tagged.catalog.get(context.obj('Metadata')) || context.nextRef()
+    context.assign(ref, packet)
+    tagged.catalog.set(context.obj('Metadata'), ref)
+    const input = wrap(await tagged.save())
+    for (const name of ['', 'Léa & Tom']) {
+      const [data] = await pdf(18, [input], ['Été', name, 'Analyse'])
+      const parsed = await read(wrap(data))
+      try {
+        const { info, metadata } = await parsed.getMetadata()
+        assert(
+          info.Author === name &&
+            (metadata.get('dc:creator')?.[0] || '') === name,
+          'auteur XMP',
+        )
+        assert(
+          metadata.get('dc:title') === 'Été' &&
+            metadata.get('dc:description') === 'Analyse',
+          'titre et sujet XMP',
+        )
+        const raw = metadata.getRaw()
+        assert(
+          raw.includes('conserver') && !raw.includes('Ancien nom'),
+          'autres propriétés XMP',
+        )
+        const result = await PDFDocument.load(data)
+        assert(
+          result.context
+            .enumerateIndirectObjects()
+            .filter(
+              ([, obj]) =>
+                obj instanceof PDFStream &&
+                obj.dict.get(context.obj('Type')) === context.obj('Metadata'),
+            ).length === 1,
+          'ancien flux XMP conservé',
+        )
+      } finally {
+        await parsed.destroy()
+      }
+    }
+  }
+  console.log(
+    'PASS synchronisation XMP et propriétés classiques, effacement et remplacement',
+  )
+  const notes = await PDFDocument.create()
+  for (let n = 0; n < 4; n++)
+    notes.addPage([300, 400]).setRotation(degrees(90 * n))
+  const [annotated] = await pdf(
+    16,
+    [wrap(await notes.save())],
+    [],
+    [1, 2, 3, 4].map((n) => [String(n), '40', '50', 'Rappel ' + n]),
+  )
+  for (const count of [2, 4, 9]) {
+    const [data] = await pdf(10, [wrap(annotated)], [String(count)])
+    const doc = await read(wrap(data))
+    try {
+      const found = []
+      for (let i = 1; i <= doc.numPages; i++) {
+        const page = await doc.getPage(i)
+        const view = page.getViewport({ scale: 1 })
+        const cols = count === 2 ? 2 : Math.sqrt(count)
+        for (const note of await page.getAnnotations()) {
+          const n = Number(note.contentsObj.str.split(' ')[1]) - 1
+          const [x, y] = view.convertToViewportPoint(note.rect[0], note.rect[1])
+          assert(
+            Math.floor((x * cols) / view.width) === n % cols &&
+              Math.floor((y * count) / (cols * view.height)) ===
+                Math.floor((n % count) / cols),
+            'position de note',
+          )
+          found.push(note.contentsObj.str)
+        }
+      }
+      assert(
+        found.join(',') === 'Rappel 1,Rappel 2,Rappel 3,Rappel 4',
+        'notes perdues',
+      )
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log('PASS notes sur les planches de 2, 4 et 9 pages tournées')
+  const [text] = await pdf(
+    21,
+    [new File(['E\u0301le\u0300ve 1\u202f234,56 €'], 'accent.txt')],
+    [],
+  )
+  const txtDoc = await read(wrap(text))
+  try {
+    const content = await (await txtDoc.getPage(1)).getTextContent()
+    assert(
+      content.items
+        .map((x) => x.str)
+        .join('')
+        .includes('Élève 1 234,56 €'),
+      'accents décomposés',
+    )
+  } finally {
+    await txtDoc.destroy()
+  }
+  console.log('PASS accents décomposés et espaces fines dans le TXT converti')
+  const pattern = document.createElement('canvas')
+  pattern.width = 320
+  pattern.height = 180
+  const paint = pattern.getContext('2d')
+  paint.fillStyle = 'white'
+  paint.fillRect(0, 0, 320, 180)
+  paint.fillStyle = 'black'
+  for (let i = 0; i < 320; i += 2) paint.fillRect(i, 0, 1, 180)
+  const image = new File(
+    [await new Promise((resolve) => pattern.toBlob(resolve))],
+    'motif.png',
+  )
+  for (const preview of [true, false]) {
+    const [png] = await images(3, [image], ['85,3', '100'], preview)
+    const result = await createImageBitmap(png)
+    assert(result.width === 273 && result.height === 180, 'taille du recadrage')
+    paint.drawImage(result, 0, 0)
+    result.close()
+    const row = paint.getImageData(0, 0, 273, 1).data
+    assert(
+      row.every(
+        (x, k) => k % 4 === 3 || x === (Math.floor(k / 4) % 2 ? 0 : 255),
+      ),
+      'recadrage flou',
+    )
+  }
+  console.log('PASS recadrage impair sans lissage en aperçu et export')
 }

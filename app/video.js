@@ -43,12 +43,13 @@ function execute(args, send, label, probe = false) {
       if (child.killed) return fail(Error('Traitement annulé.'))
       if (probe && err.includes('Video:')) return ok(err)
       if (code === 0) return ok()
-      if (/empty output|nothing was written/i.test(err))
-        return fail(
-          Error(
-            'Aucun résultat. Vérifiez la position de départ et la durée du clip.',
-          ),
+      if (/empty output|nothing was written/i.test(err)) {
+        const error = Error(
+          'Aucun résultat. Vérifiez la position de départ et la durée du clip.',
         )
+        error.code = 'EMPTY_STREAM'
+        return fail(error)
+      }
       if (/matches no streams/i.test(err) && args.includes('0:a:0'))
         return fail(Error('Aucune piste audio disponible dans cette vidéo.'))
       fail(Error(err.slice(-500) || 'Impossible de lire ce média.'))
@@ -94,6 +95,9 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
       const order = []
       const shape =
         a === 'Portrait' ? '720:1280' : a === 'Carré' ? '1080:1080' : '1280:720'
+      const [width, height] = shape.split(':')
+      // Fit the display aspect ratio, including non-square source pixels.
+      const fit = `scale='max(2,round(min(${width},${height}*dar)/2)*2)':'max(2,round(min(${height},${width}/dar)/2)*2)'`
       for (const [index, clip] of (preview
         ? paths.slice(0, 3)
         : paths
@@ -116,11 +120,10 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
             '-map',
             audio ? '0:a:0' : '1:a:0',
             '-vf',
-            'scale=' +
+            fit +
+              ',setsar=1,pad=' +
               shape +
-              ':force_original_aspect_ratio=decrease:force_divisible_by=2,pad=' +
-              shape +
-              ':(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p',
+              ':(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p',
             '-af',
             'aresample=48000,apad',
             '-ac',
@@ -230,7 +233,40 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
       '.plume-' + require('crypto').randomUUID() + '.' + ext,
     )
     try {
-      await execute(args.concat(temp), send, 'Export')
+      try {
+        await execute(args.concat(temp), send, 'Export')
+      } catch (error) {
+        if (id !== 11 || error.code !== 'EMPTY_STREAM') throw error
+        // Seeking past the last frame timestamp can still be within its display
+        // interval. Only retry inside the clip, never clamp an invalid request.
+        const input = ['-protocol_whitelist', 'file', '-i', paths[0]]
+        const info = await execute(input, send, 'Durée', true)
+        const match = info.match(/Duration: (\d+):(\d+):(\d+\.\d+)/)
+        const at = num(a)
+        if (
+          !match ||
+          at >=
+            Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+        )
+          throw error
+        // Decode the tail from the preceding key frame and keep the last PNG.
+        await execute(
+          [
+            '-noaccurate_seek',
+            '-ss',
+            String(at),
+            ...input,
+            '-an',
+            '-fps_mode',
+            'passthrough',
+            '-update',
+            '1',
+            temp,
+          ],
+          send,
+          'Dernière image',
+        )
+      }
       if (!fs.existsSync(temp) || fs.statSync(temp).size === 0)
         throw Error('Aucun résultat. Vérifiez la position de départ.')
       if (preview) {

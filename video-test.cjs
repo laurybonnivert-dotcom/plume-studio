@@ -126,6 +126,81 @@ run(ffmpeg, [
       assert.equal(pixels.length, 2 * 2 * 3)
     }
     console.log('PASS recadrage vidéo à 1 % en aperçu et export')
+    const wide = path.join(tmp, 'anamorphique.mkv')
+    run(ffmpeg, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=white:size=720x576:rate=24:duration=1',
+      '-vf',
+      'setsar=64/45',
+      '-c:v',
+      'libx264',
+      wide,
+    ])
+    id = 1
+    for (const preview of [true, false]) {
+      const output = await video(null, [wide, silent], id, ['Paysage'], preview)
+      const filename = preview
+        ? path.join(tmp, 'test-preview.mp4')
+        : output.slice('Enregistré dans '.length)
+      if (preview) fs.writeFileSync(filename, output.data)
+      const row = run(ffmpeg, [
+        '-v',
+        'error',
+        '-i',
+        filename,
+        '-vf',
+        'crop=1280:2:0:360',
+        '-frames:v',
+        '1',
+        '-pix_fmt',
+        'gray',
+        '-f',
+        'rawvideo',
+        '-',
+      ])
+      assert.equal(row.length, 2560)
+      assert.ok(
+        row.every((value) => value > 240),
+        'bandes inattendues sur une vidéo 16:9',
+      )
+    }
+    console.log('PASS assemblage 16:9 à pixels non carrés, aperçu et export')
+    id = 11
+    const clip = path.join(tmp, 'fin.mkv')
+    run(ffmpeg, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=size=320x180:rate=24:duration=1',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      clip,
+    ])
+    const expected = (await video(null, [clip], id, ['0,95'], true)).data
+    for (const preview of [true, false]) {
+      for (const at of ['0,96', '0.99']) {
+        const output = await video(null, [clip], id, [at], preview)
+        const bytes = preview
+          ? output.data
+          : fs.readFileSync(output.slice('Enregistré dans '.length))
+        assert.deepEqual(bytes, expected)
+      }
+      await assert.rejects(
+        video(null, [clip], id, ['1'], preview),
+        /position de départ/,
+      )
+    }
+    console.log(
+      'PASS dernière image à 0,96 et 0,99 s et refus de la fin exclue',
+    )
     id = 0
     const existing = path.join(tmp, '0Plume.mp4')
     const before = fs.readFileSync(existing)

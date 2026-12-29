@@ -1,5 +1,7 @@
+import { syncMetadata, metadataValues } from './pdf-metadata'
 import {
   PDFDocument as PDF,
+  PDFPage,
   degrees,
   rgb,
   PDFName,
@@ -14,7 +16,7 @@ import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { preserveDocument, pageTransfer, placeWidget } from './pdf-pages'
+import { pageTransfer, placeWidget } from './pdf-pages'
 import {
   checkPDF,
   fixture,
@@ -23,6 +25,7 @@ import {
   checkDocumentCopy,
   checkFieldTransfer,
   checkSheetForms,
+  checkAudit,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -515,7 +518,7 @@ function openTool(i, title, ic, resume = false) {
             updateMetadata: false,
           })
           if (seq !== generation) return
-          const values = [doc.getTitle(), doc.getAuthor(), doc.getSubject()]
+          const values = metadataValues(doc)
           inputs.forEach((input, j) => {
             if (!metaEdits[j]) input.value = values[j] ?? ''
           })
@@ -1067,7 +1070,22 @@ async function images(i, fs, [a, b], preview = false) {
         if (i === 7) x.filter = 'grayscale(1)'
         if (i === 8) x.filter = 'blur(' + check(a, 200) * ratio + 'px)'
         if (i === 2) x.scale(c.width / w, c.height / h)
-        x.drawImage(im, -w / 2, -h / 2, w, h)
+        if (i === 3) {
+          // Crop whole source pixels. Centering on half pixels blurs fine lines.
+          const cw = Math.max(1, Math.round((im.width * check(a, 100)) / 100))
+          const ch = Math.max(1, Math.round((im.height * check(b, 100)) / 100))
+          x.drawImage(
+            im,
+            Math.floor((im.width - cw) / 2),
+            Math.floor((im.height - ch) / 2),
+            cw,
+            ch,
+            -c.width / 2,
+            -c.height / 2,
+            c.width,
+            c.height,
+          )
+        } else x.drawImage(im, -w / 2, -h / 2, w, h)
         x.restore()
         if (i === 9) {
           x.font = 'bold ' + Math.max(12, w / 23) + 'px sans-serif'
@@ -1119,7 +1137,7 @@ function letter(d, txt) {
     allowed = new Set(font.getCharacterSet())
   let page,
     y = 0
-  for (const line of txt.split(/\r?\n/)) {
+  for (const line of standardText(txt).split(/\r?\n/)) {
     let row = ''
     function flush() {
       if (y < 50) {
@@ -1191,7 +1209,16 @@ function layout(page) {
       x: a * (u - e) + b * (v - f),
       y: c * (u - e) + d * (v - f),
     }),
-    embed: (doc) => doc.embedPage(page, { left, bottom, right, top }, matrix),
+    embed: (doc) => {
+      // Only page content belongs in the embedded form. Copy annotations separately.
+      const leaf = page.node.clone()
+      leaf.delete(PDFName.of('Annots'))
+      return doc.embedPage(
+        PDFPage.of(leaf, page.ref, page.doc),
+        { left, bottom, right, top },
+        matrix,
+      )
+    },
   }
 }
 // Keep attachment names distinct on case-insensitive Mac and Windows volumes.
@@ -1414,7 +1441,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       if (i === 5) {
         if (!rows.length) throw Error('Toutes les pages semblent blanches.')
         const src = await PDF.load(await f.arrayBuffer())
-        const transfer = pageTransfer(src, d)
+        const transfer = pageTransfer(src, d, rows)
         for (const index of rows) transfer.append(src.getPage(index))
       }
       if (i === 22 && a === 'DOCX') return [await writeWord(rows), 'texte.docx']
@@ -1444,8 +1471,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       seq = ids.filter((x) => !removed.has(x))
     }
     if (!seq.length) throw Error('Gardez au moins une page.')
-    if (i === 0) preserveDocument(src, d)
-    const transfer = pageTransfer(src, d)
+    const transfer = pageTransfer(src, d, seq, i === 0)
     for (const [offset, index] of seq.entries()) {
       if (offset % 32 === 0) await tick(offset, seq.length)
       transfer.append(pages[index])
@@ -1456,7 +1482,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     for (const k of ids) {
       await tick(k, n)
       const out = await PDF.create()
-      pageTransfer(src, out).append(pages[k])
+      pageTransfer(src, out, [k]).append(pages[k])
       z.file('page-' + (k + 1) + '.pdf', await out.save())
     }
     return pack(z)
@@ -1477,7 +1503,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const count = +a,
       cols = count === 2 ? 2 : Math.sqrt(count),
       [w, h] = count === 2 ? [842, 595] : [595, 842]
-    const transfer = pageTransfer(src, d)
+    const transfer = pageTransfer(src, d, [])
     let sheet
     for (const k of ids) {
       await tick(k, n)
@@ -1592,6 +1618,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     }
   }
   if (i === 18) {
+    syncMetadata(src, [a, b, c])
     if (a !== undefined) src.setTitle(a)
     if (b !== undefined) src.setAuthor(b)
     if (c !== undefined) src.setSubject(c)
@@ -1629,6 +1656,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkAudit({ pdf, read, images })
   await checkSheetForms({ pdf, read, render })
   await checkFieldTransfer({ pdf, read })
   await checkDocumentCopy({ pdf, read })
