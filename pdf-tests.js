@@ -815,4 +815,58 @@ export async function checkAudit({ pdf, read, images }) {
   console.log(
     'PASS liens internes, signets et absence du contenu de la page retirée',
   )
+  const tagged = await PDFDocument.create()
+  tagged.addPage()
+  tagged.setAuthor('Ancien nom')
+  const context = tagged.context
+  const xml =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Author="Ancien nom" pdf:Keywords="conserver"><dc:creator><rdf:Seq><rdf:li>Ancien nom</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>'
+  for (const kind of ['stream', 'flateStream']) {
+    const packet = context[kind](new TextEncoder().encode(xml), {
+      Type: 'Metadata',
+      Subtype: 'XML',
+    })
+    const ref = tagged.catalog.get(context.obj('Metadata')) || context.nextRef()
+    context.assign(ref, packet)
+    tagged.catalog.set(context.obj('Metadata'), ref)
+    const input = wrap(await tagged.save())
+    for (const name of ['', 'Léa & Tom']) {
+      const [data] = await pdf(18, [input], ['Été', name, 'Analyse'])
+      const parsed = await read(wrap(data))
+      try {
+        const { info, metadata } = await parsed.getMetadata()
+        assert(
+          info.Author === name &&
+            (metadata.get('dc:creator')?.[0] || '') === name,
+          'auteur XMP',
+        )
+        assert(
+          metadata.get('dc:title') === 'Été' &&
+            metadata.get('dc:description') === 'Analyse',
+          'titre et sujet XMP',
+        )
+        const raw = metadata.getRaw()
+        assert(
+          raw.includes('conserver') && !raw.includes('Ancien nom'),
+          'autres propriétés XMP',
+        )
+        const result = await PDFDocument.load(data)
+        assert(
+          result.context
+            .enumerateIndirectObjects()
+            .filter(
+              ([, obj]) =>
+                obj instanceof PDFStream &&
+                obj.dict.get(context.obj('Type')) === context.obj('Metadata'),
+            ).length === 1,
+          'ancien flux XMP conservé',
+        )
+      } finally {
+        await parsed.destroy()
+      }
+    }
+  }
+  console.log(
+    'PASS synchronisation XMP et propriétés classiques, effacement et remplacement',
+  )
 }

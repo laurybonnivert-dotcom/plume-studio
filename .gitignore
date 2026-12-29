@@ -51,3 +51,4 @@ app/*
 
 !/pdf-format.js
 !/pdf-pages.js
+!/pdf-metadata.js

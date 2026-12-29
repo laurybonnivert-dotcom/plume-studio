@@ -1,3 +1,4 @@
+import { syncMetadata, metadataValues } from './pdf-metadata'
 import {
   PDFDocument as PDF,
   degrees,
@@ -516,7 +517,7 @@ function openTool(i, title, ic, resume = false) {
             updateMetadata: false,
           })
           if (seq !== generation) return
-          const values = [doc.getTitle(), doc.getAuthor(), doc.getSubject()]
+          const values = metadataValues(doc)
           inputs.forEach((input, j) => {
             if (!metaEdits[j]) input.value = values[j] ?? ''
           })
@@ -1592,6 +1593,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     }
   }
   if (i === 18) {
+    syncMetadata(src, [a, b, c])
     if (a !== undefined) src.setTitle(a)
     if (b !== undefined) src.setAuthor(b)
     if (c !== undefined) src.setSubject(c)
