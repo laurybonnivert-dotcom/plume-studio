@@ -495,6 +495,18 @@ function openTool(i, title, ic, resume = false) {
       change()
     }
     $('#files').replaceChildren()
+    const gifs = files.filter(
+      (f) => f.type === 'image/gif' || /\.gif$/i.test(f.name),
+    )
+    if (gifs.length) {
+      const warning = el(
+        'p',
+        'GIF · Si votre fichier est animé, seule la première image sera traitée. Le résultat sera fixe.',
+      )
+      warning.setAttribute('role', 'status')
+      warning.className = 'gifNotice'
+      $('#files').append(warning)
+    }
     stage.replaceChildren()
     msg('')
     selected = Math.min(selected, Math.max(0, files.length - 1))
@@ -1040,28 +1052,61 @@ async function ocr() {
     },
   })
 }
-// Extend the actual edge pixels (including their alpha) before applying
-// the Gaussian kernel. Transparent pixels outside a bare canvas cause halos.
+// Bound the temporary surface independently of panorama width. Overlap tiles
+// by four standard deviations so only real image edges need to be extended.
 function blurImage(ctx, im, radius) {
   const { width: w, height: h } = ctx.canvas
   const border = Math.ceil(radius * 4) + 2
-  const pad = canvas(w + 2 * border, h + 2 * border)
-  const g = pad.getContext('2d')
-  g.drawImage(im, border, border, w, h)
-  g.imageSmoothingEnabled = false
-  for (const [edge, at] of [
-    [border, 0],
-    [border + w - 1, border + w],
-  ])
-    g.drawImage(pad, edge, border, 1, h, at, border, border, h)
-  for (const [edge, at] of [
-    [border, 0],
-    [border + h - 1, border + h],
-  ])
-    g.drawImage(pad, 0, edge, pad.width, 1, 0, at, pad.width, border)
-  ctx.filter = 'blur(' + radius + 'px)'
-  ctx.drawImage(pad, -pad.width / 2, -pad.height / 2)
-  pad.width = 0
+  const tile = 2048
+  ctx.resetTransform()
+  for (let y = 0; y < h; y += tile)
+    for (let x = 0; x < w; x += tile) {
+      const tw = Math.min(tile, w - x),
+        th = Math.min(tile, h - y)
+      const pad = canvas(tw + 2 * border, th + 2 * border)
+      const g = pad.getContext('2d')
+      const left = border - x,
+        top = border - y,
+        right = left + w,
+        bottom = top + h
+      g.drawImage(im, left, top, w, h)
+      g.imageSmoothingEnabled = false
+      if (left > 0)
+        g.drawImage(pad, left, 0, 1, pad.height, 0, 0, left, pad.height)
+      if (right < pad.width)
+        g.drawImage(
+          pad,
+          right - 1,
+          0,
+          1,
+          pad.height,
+          right,
+          0,
+          pad.width - right,
+          pad.height,
+        )
+      if (top > 0) g.drawImage(pad, 0, top, pad.width, 1, 0, 0, pad.width, top)
+      if (bottom < pad.height)
+        g.drawImage(
+          pad,
+          0,
+          bottom - 1,
+          pad.width,
+          1,
+          0,
+          bottom,
+          pad.width,
+          pad.height - bottom,
+        )
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x, y, tw, th)
+      ctx.clip()
+      ctx.filter = 'blur(' + radius + 'px)'
+      ctx.drawImage(pad, x - border, y - border)
+      ctx.restore()
+      pad.width = 0
+    }
 }
 async function images(i, fs, [a, b], preview = false) {
   if (i === 11) return pdf(23, fs, [])
@@ -1933,6 +1978,15 @@ window.selftest = async () => {
   console.log(
     'PASS coordonnées décimales en aperçu et annonce de la largeur vidéo',
   )
+  home(1)
+  openTool(7, 'Noir et blanc')
+  const gifData = Uint8Array.fromBase64(
+    'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+  )
+  $('#pick').addFiles([new File([gifData], 'anim.gif', { type: 'image/gif' })])
+  if (!$('#files .gifNotice')?.textContent.includes('première image'))
+    throw Error('Avertissement GIF absent')
+  console.log('PASS avertissement GIF avant traitement')
   // The permission prompt may finish after the user has left the camera.
   home(0)
   openTool(29, 'Scanner ou photo')

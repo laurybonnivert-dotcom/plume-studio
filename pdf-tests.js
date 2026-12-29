@@ -1283,4 +1283,26 @@ export async function check146({ pdf, read, images }) {
   console.log(
     'PASS colonnes TXT, retours CR et CRLF, UTF-8, UTF-16 et Windows-1252',
   )
+  const panorama = document.createElement('canvas')
+  panorama.width = 32000
+  panorama.height = 24
+  const g = panorama.getContext('2d', { willReadFrequently: true })
+  g.fillStyle = 'red'
+  g.fillRect(0, 0, 32000, 24)
+  const wide = new File(
+    [await new Promise((ok) => panorama.toBlob(ok))],
+    'large.png',
+  )
+  const [blur] = await images(8, [wide], ['96'])
+  const bitmap = await createImageBitmap(blur)
+  assert(bitmap.width === 32000 && bitmap.height === 24, 'taille du panorama')
+  g.clearRect(0, 0, 32000, 24)
+  g.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const row = g.getImageData(0, 0, 32000, 1).data
+  assert(
+    row.every((x, k) => (k % 4 === 0 || k % 4 === 3 ? x >= 254 : x === 0)),
+    'raccord du flou',
+  )
+  console.log('PASS flou du panorama de 32 000 pixels sans raccord visible')
 }
