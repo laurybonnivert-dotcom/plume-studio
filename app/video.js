@@ -15,7 +15,17 @@ function execute(args, send, label, probe = false) {
         '-nostdin',
         '-hide_banner',
         '-y',
-        ...(probe ? [] : ['-v', 'error', '-progress', 'pipe:1', '-nostats']),
+        ...(probe
+          ? []
+          : [
+              '-v',
+              'error',
+              '-abort_on',
+              'empty_output_stream',
+              '-progress',
+              'pipe:1',
+              '-nostats',
+            ]),
         ...args,
       ],
       { windowsHide: true },
@@ -33,6 +43,14 @@ function execute(args, send, label, probe = false) {
       if (child.killed) return fail(Error('Traitement annulé.'))
       if (probe && err.includes('Video:')) return ok(err)
       if (code === 0) return ok()
+      if (/empty output|nothing was written/i.test(err))
+        return fail(
+          Error(
+            'Aucun résultat. Vérifiez la position de départ et la durée du clip.',
+          ),
+        )
+      if (/matches no streams/i.test(err) && args.includes('0:a:0'))
+        return fail(Error('Aucune piste audio disponible dans cette vidéo.'))
       fail(Error(err.slice(-500) || 'Impossible de lire ce média.'))
     })
   })
@@ -62,7 +80,8 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
   if (paths.some((p) => p.toLowerCase() === filePath.toLowerCase()))
     throw Error('Choisissez un nouveau nom.')
   const num = (s, min = 0, max = 86400) => {
-    if (!Number.isFinite(+s) || +s < min || +s > max)
+    s = String(s).trim().replace(',', '.')
+    if (!s || !Number.isFinite(+s) || +s < min || +s > max)
       throw Error('Valeur invalide')
     return +s
   }
@@ -165,7 +184,7 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
       )
     if (id === 4) {
       vf.push('setpts=PTS/' + num(a, 0.5, 2))
-      args.push('-af', 'atempo=' + a)
+      args.push('-af', 'atempo=' + num(a, 0.5, 2))
     }
     if (id === 5) {
       if (preview) args.splice(args.indexOf('-i'), 0, '-t', '6')
