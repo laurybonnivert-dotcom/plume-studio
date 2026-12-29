@@ -1,4 +1,4 @@
-import { PDFDocument, rgb, degrees } from 'pdf-lib'
+import { PDFDocument, rgb, degrees, PDFPageLeaf, PDFStream } from 'pdf-lib'
 import { blocks } from './pdf-text'
 import { exportPDF } from './pdf-export'
 const assert = (ok, label) => {
@@ -730,5 +730,89 @@ export async function checkSheetForms({ pdf, read, render }) {
   }
   console.log(
     'PASS formulaires visibles et modifiables sur les planches de 2, 4 et 9 pages, quatre rotations',
+  )
+}
+
+export async function checkAudit({ pdf, read, images }) {
+  const wrap = (bytes) => new File([bytes], 'exemple.pdf')
+  const d = await PDFDocument.create()
+  const a = d.addPage([300, 400]),
+    b = d.addPage([300, 400]),
+    ctx = d.context
+  a.drawText('Intro', { x: 40, y: 200 })
+  b.drawText('Uniquement page B', { x: 40, y: 210 })
+  const dest = [b.ref, 'Fit']
+  for (const target of [
+    { Dest: dest },
+    { A: { S: 'GoTo', D: dest } },
+    { Dest: ctx.obj('cible') },
+  ]) {
+    a.node.addAnnot(
+      ctx.register(
+        ctx.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: [20, 20, 90, 90],
+          P: a.ref,
+          ...target,
+        }),
+      ),
+    )
+  }
+  d.catalog.set(ctx.obj('Dests'), ctx.obj({ cible: dest }))
+  const file = wrap(
+    (await pdf(11, [wrap(await d.save())], ['1 Ouverture\n2 Suite']))[0],
+  )
+  const stream = b.node.Contents().lookup(0).getContents()
+  for (const [id, args] of [
+    [4, ['2']],
+    [6, ['1']],
+    [0, ['1']],
+    [0, ['2,1']],
+    [0, ['1,2,1']],
+  ]) {
+    const [bytes] = await pdf(id, [file], args)
+    const result = await PDFDocument.load(bytes)
+    const doc = await read(wrap(bytes))
+    try {
+      const objects = result.context.enumerateIndirectObjects()
+      assert(
+        objects.filter(([, o]) => o instanceof PDFPageLeaf).length ===
+          doc.numPages,
+        'page cachée',
+      )
+      const pos = args[0].split(',').indexOf('1') + 1
+      const links = await (await doc.getPage(pos || 1)).getAnnotations()
+      const marks = (await doc.getOutline()) || []
+      if (doc.numPages === 1) {
+        assert(!links.length, 'lien vers une page absente')
+        assert(
+          !objects.some(
+            ([, o]) =>
+              o instanceof PDFStream &&
+              String(o.getContents()) === String(stream),
+          ),
+          'contenu de page écartée',
+        )
+        if (id === 0)
+          assert(
+            marks.length === 1 && marks[0].title === 'Ouverture',
+            'signet écarté',
+          )
+      } else {
+        const target = args[0].split(',').indexOf('2')
+        assert(links.length === 3 && marks.length === 2, 'signets et liens')
+        for (const link of [...links, marks[1]])
+          assert(
+            (await doc.getPageIndex(link.dest[0])) === target,
+            'mauvaise destination',
+          )
+      }
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log(
+    'PASS liens internes, signets et absence du contenu de la page retirée',
   )
 }

@@ -5,14 +5,15 @@ import {
   PDFObjectCopier,
   PDFPage,
   PDFDict,
+  PDFArray,
+  PDFNull,
   PDFHexString,
 } from 'pdf-lib'
 const key = PDFName.of
 
 // A page copy omits document-level information. Keep the original file
 // specifications and streams, including their descriptions and Unicode names.
-export function preserveDocument(src, target) {
-  const { copy } = PDFObjectCopier.for(src.context, target.context)
+function preserveDocument(src, target, copy) {
   const info = src.context.trailerInfo.Info
   if (info) target.context.trailerInfo.Info = copy(info)
   for (const name of ['Metadata', 'AF', 'Lang']) {
@@ -27,11 +28,128 @@ export function preserveDocument(src, target) {
     )
 }
 
+// Resolve names before copying. A name from one input must never point to a
+// different file's page after merging.
+function localDestinations(src) {
+  const values = new Map(),
+    seen = new Set()
+  const legacy = src.catalog.lookup(key('Dests'))
+  if (legacy instanceof PDFDict)
+    for (const [name, value] of legacy.entries())
+      values.set(name.decodeText(), value)
+  function walk(node, depth = 0) {
+    if (!(node instanceof PDFDict) || seen.has(node) || depth > 64) return
+    seen.add(node)
+    const entries = node.lookup(key('Names'))
+    for (let i = 0; i + 1 < (entries?.size() || 0); i += 2)
+      values.set(entries.lookup(i).decodeText(), entries.get(i + 1))
+    for (const child of node.lookup(key('Kids'))?.asArray() || [])
+      walk(src.context.lookup(child), depth + 1)
+  }
+  walk(src.catalog.lookup(key('Names'))?.lookup(key('Dests')))
+  return (value) => {
+    let dest = src.context.lookup(value)
+    if (dest?.decodeText)
+      dest = src.context.lookup(values.get(dest.decodeText()))
+    if (dest instanceof PDFDict) dest = dest.lookup(key('D'))
+    return dest instanceof PDFArray ? dest : null
+  }
+}
+
+// Rebuild sibling and parent references so discarded branches are never
+// pulled into the output by a Next or Parent reference.
+function outlines(src, target, navigate, copy) {
+  const source = src.catalog.lookup(key('Outlines'))
+  if (!source) return
+  const ctx = target.context,
+    seen = new Set()
+  function children(original, parent, depth) {
+    if (depth > 64) throw Error('Signets trop imbriqués.')
+    let previous,
+      visible = 0
+    for (
+      let node = original.lookup(key('First'));
+      node instanceof PDFDict && !seen.has(node);
+      node = node.lookup(key('Next'))
+    ) {
+      seen.add(node)
+      const entry = ctx.obj({ Parent: parent })
+      const ref = ctx.register(entry)
+      const count = children(node, ref, depth + 1)
+      const kept = navigate(node, entry)
+      if (!kept && !count) {
+        ctx.delete(ref)
+        continue
+      }
+      for (const field of ['Title', 'C', 'F']) {
+        const value = node.get(key(field))
+        if (value) entry.set(key(field), copy(value))
+      }
+      if (count) {
+        const open = (node.lookup(key('Count'))?.asNumber() ?? 1) > 0
+        entry.set(key('Count'), ctx.obj(open ? count : -count))
+        if (open) visible += count
+      }
+      const owner = ctx.lookup(parent)
+      if (previous) {
+        entry.set(key('Prev'), previous)
+        ctx.lookup(previous).set(key('Next'), ref)
+      } else owner.set(key('First'), ref)
+      owner.set(key('Last'), ref)
+      previous = ref
+      visible++
+    }
+    return visible
+  }
+  // Register a placeholder before linking children to their parent.
+  const root = ctx.obj({ Type: 'Outlines' }),
+    ref = ctx.register(root)
+  const count = children(source, ref, 0)
+  if (count) {
+    root.set(key('Count'), ctx.obj(count))
+    target.catalog.set(key('Outlines'), ref)
+  }
+}
+
 // A widget is part of both a page and a document-wide field tree. Copy only
 // branches used by selected pages. A second occurrence gets independent fields.
-export function pageTransfer(src, target) {
+export function pageTransfer(
+  src,
+  target,
+  selection = src.getPageIndices(),
+  preserve = false,
+) {
   const ctx = target.context
-  const { copy } = PDFObjectCopier.for(src.context, ctx)
+  const copier = PDFObjectCopier.for(src.context, ctx)
+  const { copy } = copier
+  // Seed the pinned pdf-lib copier before walking any objects. Even an
+  // indirect reference (e.g. /P in a popup) must not import a hidden page.
+  const refs = new Map()
+  for (const index of selection) {
+    const ref = src.getPage(index).ref
+    if (!refs.has(ref)) refs.set(ref, ctx.nextRef())
+  }
+  for (const page of src.getPages())
+    copier.traversedObjects.set(page.ref, refs.get(page.ref) ?? PDFNull)
+  let resolve
+  function navigate(original, out) {
+    const action = original.lookup(key('A'))
+    const go = action?.lookup(key('S')) === key('GoTo')
+    const value = go ? action.get(key('D')) : original.get(key('Dest'))
+    if (!value && !go) {
+      if (action) out.set(key('A'), copy(action))
+      return true
+    }
+    resolve ??= localDestinations(src)
+    const dest = resolve(value)
+    if (!dest || !refs.has(dest.get(0))) return false
+    out.set(key('Dest'), copy(dest))
+    return true
+  }
+  if (preserve) {
+    preserveDocument(src, target, copy)
+    outlines(src, target, navigate, copy)
+  }
   const sourceForm = src.catalog.AcroForm()
   const roots = new Set()
   const visitedPages = new Set()
@@ -115,16 +233,27 @@ export function pageTransfer(src, target) {
   }
   function append(page) {
     const leaf = page.node.clone()
-    const annots = page.node.Annots()
-    if (annots)
-      leaf.set(
-        key('Annots'),
-        src.context.obj(annots.asArray().filter((r) => !isWidget(r))),
-      )
+    leaf.delete(key('Annots'))
     const clone = copy(leaf)
-    const result = target.addPage(
-      PDFPage.of(clone, ctx.register(clone), target),
-    )
+    const ref = visitedPages.has(page.ref) ? ctx.nextRef() : refs.get(page.ref)
+    if (!ref) throw Error('Page hors sélection.')
+    ctx.assign(ref, clone)
+    const result = target.addPage(PDFPage.of(clone, ref, target))
+    for (const item of page.node.Annots()?.asArray() || []) {
+      if (isWidget(item)) continue
+      const original = src.context.lookup(item)
+      if (!(original instanceof PDFDict)) continue
+      if (original.lookup(key('Subtype')) === key('Link')) {
+        const link = ctx.obj({})
+        if (!navigate(original, link)) continue
+        for (const [name, value] of original.entries()) {
+          if (['Dest', 'A', 'P'].includes(name.decodeText())) continue
+          link.set(name, copy(value))
+        }
+        link.set(key('P'), ref)
+        clone.addAnnot(ctx.register(link))
+      } else clone.addAnnot(copy(item))
+    }
     widgets(page, result)
   }
   return { append, widgets }

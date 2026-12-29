@@ -14,7 +14,7 @@ import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { preserveDocument, pageTransfer, placeWidget } from './pdf-pages'
+import { pageTransfer, placeWidget } from './pdf-pages'
 import {
   checkPDF,
   fixture,
@@ -23,6 +23,7 @@ import {
   checkDocumentCopy,
   checkFieldTransfer,
   checkSheetForms,
+  checkAudit,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -1414,7 +1415,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       if (i === 5) {
         if (!rows.length) throw Error('Toutes les pages semblent blanches.')
         const src = await PDF.load(await f.arrayBuffer())
-        const transfer = pageTransfer(src, d)
+        const transfer = pageTransfer(src, d, rows)
         for (const index of rows) transfer.append(src.getPage(index))
       }
       if (i === 22 && a === 'DOCX') return [await writeWord(rows), 'texte.docx']
@@ -1444,8 +1445,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       seq = ids.filter((x) => !removed.has(x))
     }
     if (!seq.length) throw Error('Gardez au moins une page.')
-    if (i === 0) preserveDocument(src, d)
-    const transfer = pageTransfer(src, d)
+    const transfer = pageTransfer(src, d, seq, i === 0)
     for (const [offset, index] of seq.entries()) {
       if (offset % 32 === 0) await tick(offset, seq.length)
       transfer.append(pages[index])
@@ -1456,7 +1456,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     for (const k of ids) {
       await tick(k, n)
       const out = await PDF.create()
-      pageTransfer(src, out).append(pages[k])
+      pageTransfer(src, out, [k]).append(pages[k])
       z.file('page-' + (k + 1) + '.pdf', await out.save())
     }
     return pack(z)
@@ -1477,7 +1477,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const count = +a,
       cols = count === 2 ? 2 : Math.sqrt(count),
       [w, h] = count === 2 ? [842, 595] : [595, 842]
-    const transfer = pageTransfer(src, d)
+    const transfer = pageTransfer(src, d, [])
     let sheet
     for (const k of ids) {
       await tick(k, n)
@@ -1629,6 +1629,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkAudit({ pdf, read, images })
   await checkSheetForms({ pdf, read, render })
   await checkFieldTransfer({ pdf, read })
   await checkDocumentCopy({ pdf, read })
