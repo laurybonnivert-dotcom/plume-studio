@@ -908,4 +908,50 @@ export async function checkAudit({ pdf, read, images }) {
     }
   }
   console.log('PASS notes sur les planches de 2, 4 et 9 pages tournées')
+  const [text] = await pdf(
+    21,
+    [new File(['E\u0301le\u0300ve 1\u202f234,56 €'], 'accent.txt')],
+    [],
+  )
+  const txtDoc = await read(wrap(text))
+  try {
+    const content = await (await txtDoc.getPage(1)).getTextContent()
+    assert(
+      content.items
+        .map((x) => x.str)
+        .join('')
+        .includes('Élève 1 234,56 €'),
+      'accents décomposés',
+    )
+  } finally {
+    await txtDoc.destroy()
+  }
+  console.log('PASS accents décomposés et espaces fines dans le TXT converti')
+  const pattern = document.createElement('canvas')
+  pattern.width = 320
+  pattern.height = 180
+  const paint = pattern.getContext('2d')
+  paint.fillStyle = 'white'
+  paint.fillRect(0, 0, 320, 180)
+  paint.fillStyle = 'black'
+  for (let i = 0; i < 320; i += 2) paint.fillRect(i, 0, 1, 180)
+  const image = new File(
+    [await new Promise((resolve) => pattern.toBlob(resolve))],
+    'motif.png',
+  )
+  for (const preview of [true, false]) {
+    const [png] = await images(3, [image], ['85,3', '100'], preview)
+    const result = await createImageBitmap(png)
+    assert(result.width === 273 && result.height === 180, 'taille du recadrage')
+    paint.drawImage(result, 0, 0)
+    result.close()
+    const row = paint.getImageData(0, 0, 273, 1).data
+    assert(
+      row.every(
+        (x, k) => k % 4 === 3 || x === (Math.floor(k / 4) % 2 ? 0 : 255),
+      ),
+      'recadrage flou',
+    )
+  }
+  console.log('PASS recadrage impair sans lissage en aperçu et export')
 }

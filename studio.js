@@ -1070,7 +1070,22 @@ async function images(i, fs, [a, b], preview = false) {
         if (i === 7) x.filter = 'grayscale(1)'
         if (i === 8) x.filter = 'blur(' + check(a, 200) * ratio + 'px)'
         if (i === 2) x.scale(c.width / w, c.height / h)
-        x.drawImage(im, -w / 2, -h / 2, w, h)
+        if (i === 3) {
+          // Crop whole source pixels. Centering on half pixels blurs fine lines.
+          const cw = Math.max(1, Math.round((im.width * check(a, 100)) / 100))
+          const ch = Math.max(1, Math.round((im.height * check(b, 100)) / 100))
+          x.drawImage(
+            im,
+            Math.floor((im.width - cw) / 2),
+            Math.floor((im.height - ch) / 2),
+            cw,
+            ch,
+            -c.width / 2,
+            -c.height / 2,
+            c.width,
+            c.height,
+          )
+        } else x.drawImage(im, -w / 2, -h / 2, w, h)
         x.restore()
         if (i === 9) {
           x.font = 'bold ' + Math.max(12, w / 23) + 'px sans-serif'
@@ -1122,7 +1137,7 @@ function letter(d, txt) {
     allowed = new Set(font.getCharacterSet())
   let page,
     y = 0
-  for (const line of txt.split(/\r?\n/)) {
+  for (const line of standardText(txt).split(/\r?\n/)) {
     let row = ''
     function flush() {
       if (y < 50) {
