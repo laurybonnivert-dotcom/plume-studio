@@ -98,5 +98,33 @@ run(ffmpeg, [
       process.exitCode = 1
     }
   }
-  fs.rmSync(tmp, { recursive: true })
+  try {
+    const assert = require('node:assert/strict')
+    id = 0
+    const existing = path.join(tmp, '0Plume.mp4')
+    const before = fs.readFileSync(existing)
+    for (const preview of [true, false]) {
+      await assert.rejects(
+        video(null, [f], 0, ['9', '1'], preview),
+        /position de départ/,
+      )
+      await assert.rejects(
+        video(null, [silent], 9, ['MP3'], preview),
+        /piste audio/,
+      )
+    }
+    assert.deepEqual(fs.readFileSync(existing), before)
+    assert.ok(
+      (await video(null, [silent], 0, ['0,2', '0,4'], true)).data.length,
+    )
+    assert.equal(
+      fs.readdirSync(tmp).some((s) => s.startsWith('.plume-')),
+      false,
+    )
+    console.log(
+      'PASS vidéo hors durée, fichier préservé, virgule décimale et absence de son',
+    )
+  } finally {
+    fs.rmSync(tmp, { recursive: true })
+  }
 })()

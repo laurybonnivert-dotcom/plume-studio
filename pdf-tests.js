@@ -193,6 +193,34 @@ export async function checkWorkbench() {
       pad.setPointerCapture = capture
     }
   }
+  await mode('field')
+  stroke([
+    [35, 385],
+    [185, 412],
+  ])
+  const name = prop('text').value
+  act('duplicate')
+  const copy = prop('text').value
+  $('.wb-list button').click()
+  act('duplicate')
+  assert(
+    new Set([name, copy, prop('text').value]).size === 3,
+    'noms de champs dupliqués',
+  )
+  for (let i = 0; i < 3; i++) {
+    act('undo')
+    await ready()
+  }
+  await mode('check')
+  stroke([[375, 375]])
+  act('undo')
+  await ready()
+  act('redo')
+  await ready()
+  $('.wb-list button').click()
+  set('text', 'Approuvé')
+  assert(!$('[data-act=undo]').disabled, 'annulation inactive')
+  act('delete')
   await mode('replace')
   stroke([[74, 412]])
   await ready()
@@ -270,6 +298,24 @@ export async function checkWorkbench() {
     $('#out a') && $('#out canvas'),
     'aperçu et téléchargement · ' + $('#msg').textContent,
   )
+  const ask = window.confirm
+  try {
+    let prompts = 0
+    window.confirm = () => {
+      prompts++
+      return false
+    }
+    $('#pick').addFiles([await fixture()])
+    $('#files button').click()
+    assert(
+      prompts === 2 &&
+        $('#out a') &&
+        document.querySelectorAll('.wb-list button').length === 5,
+      'perte du travail après remplacement annulé',
+    )
+  } finally {
+    window.confirm = ask
+  }
   stroke([[445, 131]])
   assert(prop('text')?.value === 'VALIDÉ', 'sélection après clic')
   $('.wb-list button').click()
@@ -278,5 +324,86 @@ export async function checkWorkbench() {
   await step(450)
   console.log(
     'PASS éditeur PDF, sélection, correction, signature, historique, déplacement, taille et aperçu',
+  )
+}
+
+export async function checkLayout({ pdf, read, render }) {
+  const d = await PDFDocument.create()
+  for (const angle of [0, 90, 180, 270]) {
+    const page = d.addPage([300, 400])
+    page.setRotation(degrees(angle))
+    page.setCropBox(60, 80, 140, 220)
+    page.drawRectangle({
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 400,
+      color: rgb(1, 0, 0),
+    })
+    page.drawRectangle({
+      x: 60,
+      y: 80,
+      width: 140,
+      height: 220,
+      color: rgb(1, 1, 1),
+    })
+    page.drawRectangle({
+      x: 60,
+      y: 80,
+      width: 35,
+      height: 55,
+      color: rgb(0, 0, 1),
+    })
+  }
+  const f = new File([await d.save()], 'rotation.pdf')
+  const [cropped] = await pdf(17, [f], ['10'])
+  const box = (await PDFDocument.load(cropped)).getPage(0).getCropBox()
+  assert(
+    box.x === 70 && box.y === 90 && box.width === 120 && box.height === 200,
+    'la découpe a réaffiché les marges',
+  )
+  const [resized] = await pdf(19, [f], ['A4'])
+  const [grid] = await pdf(10, [f], ['4'])
+  const [numbered] = await pdf(14, [f], ['1'])
+  const nums = await read(new Blob([numbered]))
+  for (const [bytes, scale] of [
+    [resized, 1],
+    [grid, 0.5],
+  ]) {
+    const doc = await read(new Blob([bytes]))
+    for (let j = 0; j < 4; j++) {
+      const page = await nums.getPage(j + 1)
+      const vp = page.getViewport({ scale: 1 })
+      const label = (await page.getTextContent()).items.find(
+        (t) => t.str === String(j + 1),
+      )
+      const [x, y] = vp.convertToViewportPoint(...label.transform.slice(4))
+      assert(
+        Math.abs(x - vp.width / 2) < 10 && Math.abs(y - vp.height + 18) < 1,
+        'numérotation latérale ou invisible',
+      )
+      const cv = await render(doc, scale === 1 ? j + 1 : 1, 1)
+      const ctx = cv.getContext('2d')
+      const ratio = Math.min(595 / vp.width, 842 / vp.height)
+      const dx = (scale === 1 ? 0 : j % 2) * 595 * scale,
+        dy = (scale === 1 ? 0 : Math.floor(j / 2)) * 842 * scale
+      const [px, py] = vp.convertToViewportPoint(76, 104)
+      const pixels = ctx.getImageData(0, 0, cv.width, cv.height).data
+      const sx = Math.floor(dx + scale * (297.5 + (px - vp.width / 2) * ratio))
+      const sy = Math.floor(dy + scale * (421 + (py - vp.height / 2) * ratio))
+      const offset = 4 * (sx + sy * cv.width)
+      assert(
+        pixels[offset + 2] > 240 && pixels[offset] < 10,
+        'orientation incorrecte ' + j * 90,
+      )
+      for (let k = 0; k < pixels.length; k += 4)
+        if (pixels[k] > 220 && pixels[k + 1] < 30 && pixels[k + 2] < 30)
+          throw Error('Marge hors cadre visible')
+    }
+    await doc.loadingTask.destroy()
+  }
+  await nums.loadingTask.destroy()
+  console.log(
+    'PASS découpe, numéros, redimensionnement et planche pour quatre rotations',
   )
 }

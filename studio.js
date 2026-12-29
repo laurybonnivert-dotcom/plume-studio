@@ -4,9 +4,8 @@ import {
   rgb,
   PDFName,
   PDFHexString,
-  PDFDict,
 } from 'pdf-lib'
-import * as js from 'pdfjs-dist'
+import * as js from 'pdfjs-dist/legacy/build/pdf.mjs'
 import Zip from 'jszip'
 import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
@@ -14,7 +13,7 @@ import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF } from './pdf-export'
-import { checkPDF, fixture, checkWorkbench } from './pdf-tests'
+import { checkPDF, fixture, checkWorkbench, checkLayout } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
 let cleanup = () => {}
@@ -412,6 +411,11 @@ function openTool(i, title, ic, resume = false) {
     edited.replaceChildren()
     edited.hidden = true
   }
+  const canReplace = () =>
+    !saved.length ||
+    confirm(
+      'Retirer le PDF et ses modifications de cet atelier ? Le brouillon sera remplacé. Enregistrez le résultat avant de continuer. Le fichier original sera conservé.',
+    )
   async function display(restore = false) {
     const seq = ++generation
     before()
@@ -437,7 +441,7 @@ function openTool(i, title, ic, resume = false) {
         b.title = label + ' ' + f.name
         b.setAttribute('aria-label', b.title)
         b.onclick = () => {
-          if (busy) return
+          if (busy || (s === '×' && !canReplace())) return
           files.splice(j, 1)
           if (s !== '×') files.splice(k, 0, f)
           selected = Math.max(0, k)
@@ -561,7 +565,7 @@ function openTool(i, title, ic, resume = false) {
     if ((isGrid || isEditor) && !busy) resetOutput()
   })
   pick.addFiles = (fs) => {
-    if (busy || !fs.length || !pick.isConnected) return
+    if (busy || restoring || !fs.length || !pick.isConnected) return
     const allowed = [...fs].filter((f) =>
       accept
         .split(',')
@@ -583,6 +587,7 @@ function openTool(i, title, ic, resume = false) {
       msg('Choisissez un seul fichier.')
       return
     }
+    if (!multi && !canReplace()) return
     selected = 0
     files = multi ? files.concat(allowed) : allowed
     display()
@@ -595,7 +600,18 @@ function openTool(i, title, ic, resume = false) {
     const add = (name, fn) => {
       const b = el('button', name)
       $('#extra').append(b)
-      b.onclick = () => fn().catch((e) => msg(e.message))
+      b.onclick = async () => {
+        if (b.disabled || !pick.isConnected) return
+        b.disabled = true
+        try {
+          await fn()
+        } catch (e) {
+          if (pick.isConnected) msg(e.message)
+        } finally {
+          b.disabled = false
+        }
+      }
+      return b
     }
     if (i === 28)
       add('Capturer l’écran', async () =>
@@ -610,22 +626,55 @@ function openTool(i, title, ic, resume = false) {
         if (!(await nativePDF.scanner()))
           msg('Ouvrez votre logiciel de numérisation puis importez une image.')
       })
-      add('Activer la caméra', async () => {
+      const activate = add('Activer la caméra', async () => {
         if (stream?.active) return
-        stream = await navigator.mediaDevices.getUserMedia({ video: true })
-        const v = document.createElement('video')
-        v.srcObject = stream
-        $('#extra').append(v)
-        await v.play()
-        add('Prendre la photo', async () => {
-          const c = canvas(v.videoWidth, v.videoHeight)
-          c.getContext('2d').drawImage(v, 0, 0)
-          stream.getTracks().forEach((x) => x.stop())
-          v.remove()
-          pick.addFiles([
-            new File([await blob(c)], 'photo.png', { type: 'image/png' }),
-          ])
+        const camera = await navigator.mediaDevices.getUserMedia({
+          video: true,
         })
+        const video = document.createElement('video')
+        let capture, stop
+        const close = () => {
+          camera.getTracks().forEach((track) => track.stop())
+          if (stream === camera) stream = null
+          video.srcObject = null
+          video.remove()
+          capture?.remove()
+          stop?.remove()
+          activate.hidden = false
+        }
+        if (!pick.isConnected) {
+          close()
+          return
+        }
+        stream = camera
+        video.srcObject = camera
+        video.muted = true
+        $('#extra').append(video)
+        try {
+          await video.play()
+          if (!pick.isConnected || !camera.active) {
+            close()
+            return
+          }
+          activate.hidden = true
+          capture = add('Prendre la photo', async () => {
+            if (!video.videoWidth || !video.videoHeight)
+              throw Error('Attendez que la caméra soit prête.')
+            const c = canvas(video.videoWidth, video.videoHeight)
+            c.getContext('2d').drawImage(video, 0, 0)
+            close()
+            pick.addFiles([
+              new File([await blob(c)], 'photo.png', { type: 'image/png' }),
+            ])
+          })
+          stop = add('Arrêter la caméra', async () => close())
+          camera
+            .getVideoTracks()[0]
+            ?.addEventListener('ended', close, { once: true })
+        } catch (e) {
+          close()
+          throw e
+        }
       })
     }
   }
@@ -746,7 +795,11 @@ function openTool(i, title, ic, resume = false) {
         'Enregistrer · ' + Math.ceil(result.size / 1024) + ' Ko',
       )
       link.download =
-        (files[0]?.name.replace(/\.[^.]+$/, '') || 'Document') + ' - ' + name
+        tab === 1 && files.length === 1 && name.startsWith('1-')
+          ? name.slice(2).replace(/(\.[^.]+)$/, ' - Plume$1')
+          : (files[0]?.name.replace(/\.[^.]+$/, '') || 'Document') +
+            ' - ' +
+            name
       link.href = url
       out.append(link)
       show()
@@ -881,7 +934,10 @@ async function images(i, fs, [a, b], preview = false) {
             : 1,
           w = im.width * ratio,
           h = im.height * ratio
-        if (preview && i === 2) a = Math.min(check(a, 16000), w)
+        const target = i === 2 ? check(a, 16000) : 0
+        const resizeWidth = preview
+          ? Math.min(target, 1280, (1280 * im.width) / im.height)
+          : target
         if (i === 10) {
           all.push(im)
           continue
@@ -889,7 +945,7 @@ async function images(i, fs, [a, b], preview = false) {
         const swap = i === 4 && a !== '180'
         const c =
           i === 2
-            ? canvas(check(a, 16000), (h * a) / w)
+            ? canvas(resizeWidth, (h * resizeWidth) / w)
             : i === 3
               ? canvas((w * check(a, 100)) / 100, (h * check(b, 100)) / 100)
               : swap
@@ -918,7 +974,6 @@ async function images(i, fs, [a, b], preview = false) {
         if (i === 2) x.scale(c.width / w, c.height / h)
         x.drawImage(im, -w / 2, -h / 2, w, h)
         x.restore()
-        im.close()
         if (i === 9) {
           x.font = 'bold ' + Math.max(12, w / 23) + 'px sans-serif'
           x.fillStyle = '#fffd'
@@ -1010,6 +1065,38 @@ function indexes(s, n) {
       (_, j) => a + j * Math.sign(b - a),
     )
   })
+}
+// Map the visible crop to an upright sheet. The inverse point mapping
+// lets us place new content on the original page without changing its boxes.
+function layout(page) {
+  const crop = page.getCropBox(),
+    media = page.getMediaBox()
+  const left = Math.max(crop.x, media.x),
+    bottom = Math.max(crop.y, media.y)
+  const right = Math.min(crop.x + crop.width, media.x + media.width),
+    top = Math.min(crop.y + crop.height, media.y + media.height)
+  const angle = ((page.getRotation().angle % 360) + 360) % 360
+  if (right <= left || top <= bottom || angle % 90)
+    throw Error('Cadre ou orientation de page non valide.')
+  const matrix = {
+    0: [1, 0, 0, 1, -left, -bottom],
+    90: [0, -1, 1, 0, -bottom, right],
+    180: [-1, 0, 0, -1, right, top],
+    270: [0, 1, -1, 0, top, -left],
+  }[angle]
+  const [a, b, c, d, e, f] = matrix
+  return {
+    angle,
+    left,
+    bottom,
+    width: angle % 180 ? top - bottom : right - left,
+    height: angle % 180 ? right - left : top - bottom,
+    point: (u, v) => ({
+      x: a * (u - e) + b * (v - f),
+      y: c * (u - e) + d * (v - f),
+    }),
+    embed: (doc) => doc.embedPage(page, { left, bottom, right, top }, matrix),
+  }
 }
 async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 30) return exportPDF(fs[0], saved, { read, render, tick })
@@ -1268,11 +1355,11 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       await tick(k, n)
       if (k % count === 0) sheet = d.addPage([w, h])
       if (!pages[k].node.Contents()) continue
-      const pg = await d.embedPage(pages[k]),
+      const pg = layout(pages[k]),
         cw = w / cols,
         ch = (h * cols) / count,
         r = Math.min(cw / pg.width, ch / pg.height)
-      sheet.drawPage(pg, {
+      sheet.drawPage(await pg.embed(d), {
         x: (k % cols) * cw + (cw - pg.width * r) / 2,
         y:
           h -
@@ -1365,11 +1452,17 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const other = await PDF.load(await fs[1].arrayBuffer())
     for (const k of ids) {
       const pg = pages[k]
-      if (!other.getPage(k % other.getPageCount()).node.Contents()) continue
-      pg.drawPage(
-        await src.embedPage(other.getPage(k % other.getPageCount())),
-        { ...pg.getSize(), opacity: 0.55 },
-      )
+      const overlay = other.getPage(k % other.getPageCount())
+      if (!overlay.node.Contents()) continue
+      const base = layout(pg),
+        layer = layout(overlay)
+      pg.drawPage(await layer.embed(src), {
+        ...base.point(0, 0),
+        rotate: degrees(base.angle),
+        xScale: base.width / layer.width,
+        yScale: base.height / layer.height,
+        opacity: 0.55,
+      })
     }
   }
   if (i === 18) {
@@ -1377,29 +1470,40 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     src.setAuthor(b)
     src.setSubject(c)
   }
-  for (const [k, pg] of pages.entries()) {
-    const { width: w, height: h } = pg.getSize()
-    if (i === 13)
-      pg.drawText(a, {
-        x: w * 0.15,
-        y: h * 0.32,
-        rotate: degrees(35),
-        size: Math.min(56, w / Math.max(a.length, 1)),
-        opacity: 0.22,
-      })
-    if (i === 14)
-      pg.drawText(String(check(a, 99999, 0) + k), { x: w / 2, y: 18, size: 11 })
-    if (i === 17) {
-      const m = check(a, Math.min(w, h) / 2 - 1)
-      pg.setCropBox(m, m, w - 2 * m, h - 2 * m)
+  if ([13, 14, 17].includes(i))
+    for (const [k, pg] of pages.entries()) {
+      const view = layout(pg),
+        { width: w, height: h, angle } = view
+      if (i === 13)
+        pg.drawText(a, {
+          ...view.point(w * 0.15, h * 0.32),
+          rotate: degrees(angle + 35),
+          size: Math.min(56, w / Math.max(a.length, 1)),
+          opacity: 0.22,
+        })
+      if (i === 14)
+        pg.drawText(String(check(a, 99999, 0) + k), {
+          ...view.point(w / 2, Math.min(18, h / 4)),
+          rotate: degrees(angle),
+          size: 11,
+        })
+      if (i === 17) {
+        const m = check(a, Math.min(w, h) / 2 - 1)
+        pg.setCropBox(
+          view.left + m,
+          view.bottom + m,
+          (angle % 180 ? h : w) - 2 * m,
+          (angle % 180 ? w : h) - 2 * m,
+        )
+      }
     }
-  }
   return save(src)
 }
 window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkLayout({ pdf, read, render })
   await checkPDF({ read, render, tick })
   const cv = canvas(650, 150),
     x = cv.getContext('2d')
@@ -1472,6 +1576,35 @@ window.selftest = async () => {
     }
     throw Error(label + ' ' + ($('#msg')?.textContent || ''))
   }
+  // The permission prompt may finish after the user has left the camera.
+  home(0)
+  openTool(29, 'Scanner ou photo')
+  const devices = navigator.mediaDevices
+  const camera = cv.captureStream(1)
+  try {
+    let finish
+    devices.getUserMedia = () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    const activate = $('#extra button:last-child')
+    const request = activate.onclick()
+    home(1)
+    openTool(7, 'Noir et blanc')
+    finish(camera)
+    await request
+    if (camera.active || $('#extra video'))
+      throw Error('Caméra active après avoir quitté le scanner')
+  } finally {
+    delete devices.getUserMedia
+    camera.getTracks().forEach((track) => track.stop())
+  }
+  const [enlarged] = await images(2, [im], ['975'], true)
+  const resized = await createImageBitmap(enlarged)
+  if (resized.width !== 975 || resized.height !== 225)
+    throw Error('Aperçu de l’agrandissement incorrect')
+  resized.close()
+  console.log('PASS fermeture caméra simulée et agrandissement image')
   const large = canvas(2560, 512)
   const original = new File([await blob(large)], 'large.png', {
     type: 'image/png',
@@ -1500,6 +1633,9 @@ window.selftest = async () => {
     () => document.querySelectorAll('.proof img').length === 2,
     'Aperçu image absent',
   )
+  await $('#run').onclick()
+  if ($('#out a')?.download !== 'test - Plume.png')
+    throw Error('Nom de sortie image incorrect')
   home(0)
   openTool(0, 'Organiser les pages')
   $('#pick').addFiles([f])
