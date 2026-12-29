@@ -240,13 +240,27 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
     drag = null,
     stopped = false,
     pending = false,
-    lastInput = null,
-    editing = null
+    lastInput = null
+  let existingNames = []
+  const namesReady = doc
+    .getFieldObjects()
+    .then((fields) => {
+      existingNames = Object.keys(fields || {})
+    })
+    .catch(() => {})
+  function fieldName(prefix) {
+    const used = new Set(existingNames)
+    for (const o of objects)
+      if (o.kind === 'field' || o.kind === 'check') used.add(o.text.trim())
+    let index = 1
+    while (used.has(prefix + ' ' + index)) index++
+    return prefix + ' ' + index
+  }
   const pageItems = () => objects.filter((o) => o.page === num)
   const masks = () => objects.some((o) => o.kind === 'mask')
   const mark = () => {
     stage.dispatchEvent(new Event('draft-change'))
-    $('.wb-alert').hidden = !masks()
+    updateButtons()
   }
   const save = () => ({ num, objects: objects.map((o) => ({ ...o })) })
   function record(snapshot = save()) {
@@ -386,8 +400,12 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
         if (!selected) defaults[key] = value
         if (selected) {
           if (kind === 'text') fitText(o, ctx)
-          if (kind === 'check') o.h = o.w
+          if (kind === 'check') o.h = o.w = Math.min(o.w, vp.height)
           position(o)
+          for (const axis of ['x', 'y']) {
+            const coord = props.querySelector('[data-prop="' + axis + '"]')
+            if (coord && coord !== input) coord.value = o[axis]
+          }
           mark()
           redrawList()
         }
@@ -459,6 +477,8 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
     message('Ouverture de la page…')
     let edited
     try {
+      await namesReady
+      if (seq !== token || stopped) return
       const page = await doc.getPage(n),
         viewport = page.getViewport({ scale: 1 })
       const removed = pageItems().filter((o) => o.source != null)
@@ -495,10 +515,13 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
       updateButtons()
       return
     }
+    cancelDrag()
     num = n
     selected = null
     mode = 'select'
     drag = null
+    properties()
+    redrawList()
     paper.scrollTo(0, 0)
     await load()
   }
@@ -549,7 +572,8 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
   }
   const signature = sign(root, insert)
   $('.wb-image').onchange = async (e) => {
-    const f = e.target.files[0]
+    const f = e.target.files[0],
+      seq = token
     e.target.value = ''
     if (!f) return
     try {
@@ -560,7 +584,9 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
       c.height = Math.max(1, im.height * ratio)
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
       im.close()
-      if (!stopped) insert(c, 'image')
+      if (!stopped && seq === token) insert(c, 'image')
+      else if (!stopped)
+        message('La page a changé. Sélectionnez à nouveau votre image.')
     } catch {
       message('Image illisible. Choisissez un fichier PNG ou JPEG.')
     }
@@ -623,7 +649,7 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
     }
     if (kind === 'arrow' || kind === 'pen')
       o.points = points.map(([a, b]) => [(a - x) / w, (b - y) / h])
-    if (kind === 'field') o.text = 'Champ ' + (objects.length + 1)
+
     return o
   }
   canvas.onpointerdown = (e) => {
@@ -658,7 +684,7 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
           y,
           w: 17,
           h: 17,
-          text: 'Case ' + (objects.length + 1),
+          text: fieldName('Case'),
           color: defaults.color,
         },
         true,
@@ -688,6 +714,7 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
     } else {
       drag = { kind: mode, points: [[x, y]], snapshot, start: [x, y] }
       selected = createStroke(drag.points, mode)
+      if (mode === 'field') selected.text = fieldName('Champ')
       objects.push(selected)
     }
     canvas.setPointerCapture(e.pointerId)
@@ -786,7 +813,8 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
     const copy = { ...selected, x: selected.x + 12, y: selected.y + 14 }
     delete copy.source
     delete copy.original
-    if (['field', 'check'].includes(copy.kind)) copy.text += ' copie'
+    if (['field', 'check'].includes(copy.kind))
+      copy.text = fieldName(copy.text.trim().slice(0, 84) + ' copie')
     add(copy)
   }
   action('delete').onclick = remove

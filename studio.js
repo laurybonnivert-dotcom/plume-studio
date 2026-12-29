@@ -411,6 +411,11 @@ function openTool(i, title, ic, resume = false) {
     edited.replaceChildren()
     edited.hidden = true
   }
+  const canReplace = () =>
+    !saved.length ||
+    confirm(
+      'Retirer le PDF et ses modifications de cet atelier ? Le brouillon sera remplacé. Enregistrez le résultat avant de continuer. Le fichier original sera conservé.',
+    )
   async function display(restore = false) {
     const seq = ++generation
     before()
@@ -436,7 +441,7 @@ function openTool(i, title, ic, resume = false) {
         b.title = label + ' ' + f.name
         b.setAttribute('aria-label', b.title)
         b.onclick = () => {
-          if (busy) return
+          if (busy || (s === '×' && !canReplace())) return
           files.splice(j, 1)
           if (s !== '×') files.splice(k, 0, f)
           selected = Math.max(0, k)
@@ -560,7 +565,7 @@ function openTool(i, title, ic, resume = false) {
     if ((isGrid || isEditor) && !busy) resetOutput()
   })
   pick.addFiles = (fs) => {
-    if (busy || !fs.length || !pick.isConnected) return
+    if (busy || restoring || !fs.length || !pick.isConnected) return
     const allowed = [...fs].filter((f) =>
       accept
         .split(',')
@@ -582,6 +587,7 @@ function openTool(i, title, ic, resume = false) {
       msg('Choisissez un seul fichier.')
       return
     }
+    if (!multi && !canReplace()) return
     selected = 0
     files = multi ? files.concat(allowed) : allowed
     display()

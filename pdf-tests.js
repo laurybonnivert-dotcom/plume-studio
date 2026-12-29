@@ -193,6 +193,34 @@ export async function checkWorkbench() {
       pad.setPointerCapture = capture
     }
   }
+  await mode('field')
+  stroke([
+    [35, 385],
+    [185, 412],
+  ])
+  const name = prop('text').value
+  act('duplicate')
+  const copy = prop('text').value
+  $('.wb-list button').click()
+  act('duplicate')
+  assert(
+    new Set([name, copy, prop('text').value]).size === 3,
+    'noms de champs dupliqués',
+  )
+  for (let i = 0; i < 3; i++) {
+    act('undo')
+    await ready()
+  }
+  await mode('check')
+  stroke([[375, 375]])
+  act('undo')
+  await ready()
+  act('redo')
+  await ready()
+  $('.wb-list button').click()
+  set('text', 'Approuvé')
+  assert(!$('[data-act=undo]').disabled, 'annulation inactive')
+  act('delete')
   await mode('replace')
   stroke([[74, 412]])
   await ready()
@@ -270,6 +298,24 @@ export async function checkWorkbench() {
     $('#out a') && $('#out canvas'),
     'aperçu et téléchargement · ' + $('#msg').textContent,
   )
+  const ask = window.confirm
+  try {
+    let prompts = 0
+    window.confirm = () => {
+      prompts++
+      return false
+    }
+    $('#pick').addFiles([await fixture()])
+    $('#files button').click()
+    assert(
+      prompts === 2 &&
+        $('#out a') &&
+        document.querySelectorAll('.wb-list button').length === 5,
+      'perte du travail après remplacement annulé',
+    )
+  } finally {
+    window.confirm = ask
+  }
   stroke([[445, 131]])
   assert(prop('text')?.value === 'VALIDÉ', 'sélection après clic')
   $('.wb-list button').click()
