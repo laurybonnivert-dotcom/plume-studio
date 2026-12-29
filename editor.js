@@ -140,6 +140,7 @@ export function edit(doc, view, fields, render, saved, type, notify) {
   frame.className = 'frame'
   menu.className = 'tools'
   const values = () => fields.map((f) => f.value.trim())
+  const decimal = (value) => Number(String(value).trim().replace(',', '.'))
   let token = 0,
     base,
     scale
@@ -152,9 +153,9 @@ export function edit(doc, view, fields, render, saved, type, notify) {
     for (const entry of [...saved, current]) {
       const [p, u, v, t, s] = entry
       if (+p !== +page.value || !t) continue
-      const left = (c.width * u) / 100,
-        top = (c.height * v) / 100
-      ctx.font = (type === 12 ? Number(s) : 13) * scale + 'px Arial'
+      const left = (c.width * decimal(u)) / 100,
+        top = (c.height * decimal(v)) / 100
+      ctx.font = (type === 12 ? decimal(s) : 13) * scale + 'px Arial'
       ctx.fillStyle = entry === current ? '#384ad4' : '#142039'
       if (type === 20) {
         ctx.fillStyle = '#cee2ffc9'

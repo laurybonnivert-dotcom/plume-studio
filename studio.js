@@ -202,7 +202,7 @@ const params = [
     'Signets à remplacer, un par ligne (page puis titre)=~1 Introduction',
     pos + ';Texte=Votre texte;Taille=16',
     'Texte=CONFIDENTIEL',
-    'Premier numéro=1',
+    'Premier numéro (entier)=1',
     '',
     pos + ';Note=À vérifier',
     'Marge à retirer sur chaque bord (points)=20',
@@ -341,6 +341,27 @@ function openTool(i, title, ic, resume = false) {
       $('#options').append(l)
       return f
     })
+  let showWidth
+  if (tab === 2 && i === 8) {
+    const note = el('small', '')
+    note.id = 'width-result'
+    note.setAttribute('role', 'status')
+    inputs[0].setAttribute('aria-describedby', note.id)
+    inputs[0].parentElement.append(note)
+    showWidth = () => {
+      const width = Number(inputs[0].value.trim().replace(',', '.'))
+      const actual = 2 * Math.round(width / 2)
+      note.textContent =
+        width >= 2 && width <= 8192
+          ? 'Largeur de sortie : ' +
+            actual +
+            ' px' +
+            (actual !== width ? ' (arrondie à un nombre pair)' : '')
+          : 'Indiquez une largeur entre 2 et 8 192 pixels.'
+    }
+    inputs[0].addEventListener('input', showWidth)
+    showWidth()
+  }
   const pick = $('#pick')
   $('.drop').onclick = () => pick.click()
   const saved = [],
@@ -770,6 +791,7 @@ function openTool(i, title, ic, resume = false) {
         inputs.forEach((f, j) => {
           if (d.values[j] !== undefined) f.value = d.values[j]
         })
+        showWidth?.()
         saved.push(...d.notes)
         files = d.files.slice()
         selected = d.selected || 0
@@ -1509,7 +1531,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     return pack(z)
   }
   if (i === 3)
-    for (const k of a ? indexes(a, n) : ids)
+    for (const k of new Set(a ? indexes(a, n) : ids))
       pages[k].setRotation(
         degrees((pages[k].getRotation().angle + Number(b)) % 360),
       )
@@ -1648,6 +1670,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     if (b !== undefined) src.setAuthor(b)
     if (c !== undefined) src.setSubject(c)
   }
+  if (i === 14 && !/^\d+$/.test(a?.trim() || ''))
+    throw Error('Le premier numéro doit être un entier de 0 à 99 999.')
   if ([13, 14, 17].includes(i))
     for (const [k, pg] of pages.entries()) {
       const view = layout(pg),
@@ -1837,6 +1861,33 @@ window.selftest = async () => {
     throw Error('Effacement volontaire impossible')
   console.log(
     'PASS préremplissage, modification et effacement ciblé des métadonnées',
+  )
+  for (const id of [12, 16, 20]) {
+    home(0)
+    openTool(id, 'Placement')
+    $('#pick').addFiles([f])
+    await waitUntil(() => $('#preview'), 'Aperçu de placement absent')
+    const fields = $('#options').querySelectorAll('input')
+    const paint = (value) => {
+      fields[1].value = value
+      fields[2].value = value
+      fields[2].dispatchEvent(new Event('input', { bubbles: true }))
+      return $('#preview').toDataURL()
+    }
+    const before = paint('10')
+    const point = paint('20.5')
+    if (before === point || point !== paint('20,5'))
+      throw Error('Virgule dans les coordonnées')
+  }
+  home(2)
+  openTool(8, 'Largeur')
+  const widthInput = $('#options input')
+  widthInput.value = '321'
+  widthInput.dispatchEvent(new Event('input', { bubbles: true }))
+  if (!$('#width-result').textContent.includes('322'))
+    throw Error('Arrondi vidéo non annoncé')
+  console.log(
+    'PASS coordonnées décimales en aperçu et annonce de la largeur vidéo',
   )
   // The permission prompt may finish after the user has left the camera.
   home(0)

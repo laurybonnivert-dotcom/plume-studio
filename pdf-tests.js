@@ -1098,4 +1098,26 @@ export async function check145({ pdf, read, images, render }) {
   console.log(
     'PASS conservation des symboles € reconnus dans le PDF consultable',
   )
+  const [rotated] = await pdf(3, [source], ['1-2,2', '90'])
+  assert(
+    (await PDFDocument.load(rotated))
+      .getPages()
+      .map((p) => p.getRotation().angle)
+      .join(',') === '90,90,0',
+    'rotation double',
+  )
+  for (const v of ['1,5', '2.1', '-1', '']) {
+    let rejected = false
+    try {
+      await pdf(14, [source], [v])
+    } catch (e) {
+      rejected = e.message.includes('entier')
+    }
+    assert(rejected, 'numéro initial non entier')
+  }
+  assert(
+    (await textOf((await pdf(14, [source], ['0']))[0])).includes('0'),
+    'premier numéro zéro',
+  )
+  console.log('PASS rotation sans doublons et numérotation entière')
 }
