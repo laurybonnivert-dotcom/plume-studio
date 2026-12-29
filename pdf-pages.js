@@ -222,7 +222,19 @@ export function pageTransfer(
     const parents = visitedPages.has(page.ref) ? new Map() : shared
     visitedPages.add(page.ref)
     for (const ref of page.node.Annots()?.asArray() || []) {
-      if (!isWidget(ref)) continue
+      if (!isWidget(ref)) {
+        const annotation = src.context.lookup(ref)
+        if (place && annotation?.lookup(key('Subtype')) === key('Text')) {
+          const note = annotation.clone()
+          // The viewer builds a fresh popup for this note on its new sheet.
+          for (const k of ['P', 'Popup', 'AP', 'IRT', 'RT']) note.delete(key(k))
+          const placed = copy(note)
+          placed.set(key('P'), destination.ref)
+          place(placed)
+          destination.node.addAnnot(ctx.register(placed))
+        }
+        continue
+      }
       prepareForm()
       const original = src.context.lookup(ref)
       const widget = branch(original, parents)
@@ -288,6 +300,7 @@ export function placeWidget(widget, view, x, y, scale) {
       y + top * scale,
     ]),
   )
+  if (widget.lookup(key('Subtype')) === key('Text')) return
   // Keep fixed text sizes proportional when the viewer enters edit mode.
   const da =
     widget.lookup(key('DA')) || widget.lookup(key('Parent'))?.lookup(key('DA'))

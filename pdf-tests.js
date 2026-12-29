@@ -869,4 +869,43 @@ export async function checkAudit({ pdf, read, images }) {
   console.log(
     'PASS synchronisation XMP et propriétés classiques, effacement et remplacement',
   )
+  const notes = await PDFDocument.create()
+  for (let n = 0; n < 4; n++)
+    notes.addPage([300, 400]).setRotation(degrees(90 * n))
+  const [annotated] = await pdf(
+    16,
+    [wrap(await notes.save())],
+    [],
+    [1, 2, 3, 4].map((n) => [String(n), '40', '50', 'Rappel ' + n]),
+  )
+  for (const count of [2, 4, 9]) {
+    const [data] = await pdf(10, [wrap(annotated)], [String(count)])
+    const doc = await read(wrap(data))
+    try {
+      const found = []
+      for (let i = 1; i <= doc.numPages; i++) {
+        const page = await doc.getPage(i)
+        const view = page.getViewport({ scale: 1 })
+        const cols = count === 2 ? 2 : Math.sqrt(count)
+        for (const note of await page.getAnnotations()) {
+          const n = Number(note.contentsObj.str.split(' ')[1]) - 1
+          const [x, y] = view.convertToViewportPoint(note.rect[0], note.rect[1])
+          assert(
+            Math.floor((x * cols) / view.width) === n % cols &&
+              Math.floor((y * count) / (cols * view.height)) ===
+                Math.floor((n % count) / cols),
+            'position de note',
+          )
+          found.push(note.contentsObj.str)
+        }
+      }
+      assert(
+        found.join(',') === 'Rappel 1,Rappel 2,Rappel 3,Rappel 4',
+        'notes perdues',
+      )
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log('PASS notes sur les planches de 2, 4 et 9 pages tournées')
 }

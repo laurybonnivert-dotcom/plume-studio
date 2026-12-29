@@ -1,6 +1,7 @@
 import { syncMetadata, metadataValues } from './pdf-metadata'
 import {
   PDFDocument as PDF,
+  PDFPage,
   degrees,
   rgb,
   PDFName,
@@ -1193,7 +1194,16 @@ function layout(page) {
       x: a * (u - e) + b * (v - f),
       y: c * (u - e) + d * (v - f),
     }),
-    embed: (doc) => doc.embedPage(page, { left, bottom, right, top }, matrix),
+    embed: (doc) => {
+      // Only page content belongs in the embedded form. Copy annotations separately.
+      const leaf = page.node.clone()
+      leaf.delete(PDFName.of('Annots'))
+      return doc.embedPage(
+        PDFPage.of(leaf, page.ref, page.doc),
+        { left, bottom, right, top },
+        matrix,
+      )
+    },
   }
 }
 // Keep attachment names distinct on case-insensitive Mac and Windows volumes.
