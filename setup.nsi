@@ -1,11 +1,11 @@
 Unicode True
 !include "MUI2.nsh"
 Name "Plume Studio"
-VIProductVersion "1.4.4.0"
+VIProductVersion "1.4.5.0"
 VIAddVersionKey "ProductName" "Plume Studio"
 VIAddVersionKey "FileDescription" "Installation de Plume Studio"
-VIAddVersionKey "FileVersion" "1.4.4"
-VIAddVersionKey "ProductVersion" "1.4.4"
+VIAddVersionKey "FileVersion" "1.4.5"
+VIAddVersionKey "ProductVersion" "1.4.5"
 VIAddVersionKey "LegalCopyright" "Plume Studio"
 OutFile "dist/Plume-Studio-Windows-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Plume Studio"
@@ -52,7 +52,7 @@ Section
  CreateShortcut "$SMPROGRAMS\Plume Studio.lnk" "$INSTDIR\Plume Studio.exe" "" "$INSTDIR\plume.ico"
  CreateShortcut "$DESKTOP\Plume Studio.lnk" "$INSTDIR\Plume Studio.exe" "" "$INSTDIR\plume.ico"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PlumeStudio" "DisplayName" "Plume Studio"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PlumeStudio" "DisplayVersion" "1.4.4"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PlumeStudio" "DisplayVersion" "1.4.5"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PlumeStudio" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
