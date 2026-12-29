@@ -14,13 +14,14 @@ import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { preserveDocument } from './pdf-pages'
+import { preserveDocument, pageTransfer } from './pdf-pages'
 import {
   checkPDF,
   fixture,
   checkWorkbench,
   checkLayout,
   checkDocumentCopy,
+  checkFieldTransfer,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -1215,7 +1216,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     f = fs[0]
   async function append(file) {
     const src = await PDF.load(await file.arrayBuffer())
-    for (const p of await d.copyPages(src, src.getPageIndices())) d.addPage(p)
+    const transfer = pageTransfer(src, d)
+    for (const page of src.getPages()) transfer.append(page)
   }
   if (i === 1 || i === 27) {
     if (i === 27) letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
@@ -1410,7 +1412,8 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       if (i === 5) {
         if (!rows.length) throw Error('Toutes les pages semblent blanches.')
         const src = await PDF.load(await f.arrayBuffer())
-        for (const p of await d.copyPages(src, rows)) d.addPage(p)
+        const transfer = pageTransfer(src, d)
+        for (const index of rows) transfer.append(src.getPage(index))
       }
       if (i === 22 && a === 'DOCX') return [await writeWord(rows), 'texte.docx']
       if (a === 'TXT') return [rows.join('\n\n'), 'texte.txt']
@@ -1440,10 +1443,10 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     }
     if (!seq.length) throw Error('Gardez au moins une page.')
     if (i === 0) preserveDocument(src, d)
-    for (let offset = 0; offset < seq.length; offset += 32) {
-      await tick(offset, seq.length)
-      for (const page of await d.copyPages(src, seq.slice(offset, offset + 32)))
-        d.addPage(page)
+    const transfer = pageTransfer(src, d)
+    for (const [offset, index] of seq.entries()) {
+      if (offset % 32 === 0) await tick(offset, seq.length)
+      transfer.append(pages[index])
     }
     return save(d)
   }
@@ -1451,7 +1454,7 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     for (const k of ids) {
       await tick(k, n)
       const out = await PDF.create()
-      out.addPage((await out.copyPages(src, [k]))[0])
+      pageTransfer(src, out).append(pages[k])
       z.file('page-' + (k + 1) + '.pdf', await out.save())
     }
     return pack(z)
@@ -1625,6 +1628,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkFieldTransfer({ pdf, read })
   await checkDocumentCopy({ pdf, read })
   await checkLayout({ pdf, read, render })
   await checkPDF({ read, render, tick })

@@ -555,3 +555,85 @@ export async function checkDocumentCopy({ pdf, read }) {
     'PASS titre, auteur, sujet et pièce jointe après organisation et duplication',
   )
 }
+
+export async function checkFieldTransfer({ pdf, read }) {
+  const d = await PDFDocument.create()
+  const first = d.addPage([300, 400])
+  const second = d.addPage([300, 400])
+  first.drawText('Réservation', { x: 40, y: 350, size: 15 })
+  const form = d.getForm()
+  const field = form.createTextField('Client')
+  field.addToPage(first, { x: 40, y: 190, width: 180, height: 28 })
+  field.setText('Bonjour Plume')
+  const check = form.createCheckBox('Accord')
+  check.addToPage(second, { x: 50, y: 130, width: 24, height: 24 })
+  check.check()
+  const city = form.createTextField('Adresse.Ville')
+  city.addToPage(second, { x: 70, y: 250, width: 150, height: 22 })
+  city.setText('Paris')
+  const file = new File([await d.save()], 'réservation.pdf')
+  for (const [id, files, options, expected] of [
+    [1, [file, file], [], 6],
+    [0, [file], ['2,1'], 3],
+    [0, [file], ['1,1,2'], 4],
+    [6, [file], ['1'], 1],
+    [4, [file], ['2'], 1],
+    [7, [file], ['Inversé'], 3],
+    [5, [file], [], 3],
+  ]) {
+    const [bytes] = await pdf(id, files, options)
+    const doc = await PDFDocument.load(bytes)
+    const out = doc.getForm()
+    assert(
+      out.getFields().length === expected,
+      'nombre de champs après copie ' + id,
+    )
+    assert(
+      out.getTextField('Client').getText() === 'Bonjour Plume',
+      'valeur du champ copié',
+    )
+    if (expected > 1) {
+      assert(out.getCheckBox('Accord').isChecked(), 'case cochée perdue')
+      assert(
+        out.getTextField('Adresse.Ville').getText() === 'Paris',
+        'nom de champ imbriqué perdu',
+      )
+    }
+    const parsed = await read(new Blob([bytes]))
+    try {
+      assert(
+        (await parsed.getFieldObjects())?.Client,
+        'champ non détecté dans le lecteur',
+      )
+      const widgets = []
+      for (let i = 1; i <= parsed.numPages; i++) {
+        const page = await parsed.getPage(i)
+        widgets.push(
+          ...(await page.getAnnotations()).filter(
+            (a) => a.subtype === 'Widget',
+          ),
+        )
+      }
+      assert(
+        new Set(widgets.map((a) => a.id)).size === expected,
+        'références de champs partagées',
+      )
+    } finally {
+      await parsed.loadingTask.destroy()
+    }
+    out.getTextField('Client').setText('Modifié')
+    const after = (await PDFDocument.load(await doc.save())).getForm()
+    assert(
+      after.getTextField('Client').getText() === 'Modifié',
+      'champ non éditable',
+    )
+    if (expected > 3)
+      assert(
+        after.getTextField('Client (2)').getText() === 'Bonjour Plume',
+        'modification propagée à la copie',
+      )
+  }
+  console.log(
+    'PASS formulaires modifiables après fusion, organisation et extraction, copies indépendantes',
+  )
+}
