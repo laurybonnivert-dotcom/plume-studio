@@ -166,14 +166,12 @@ module.exports = async (event, paths, id, [a, b], preview = false) => {
         args.push('-t', String(Math.min(num(b, 0.01), preview ? 6 : 86400)))
     }
     const vf = []
-    if (id === 2)
-      vf.push(
-        'crop=trunc(iw*' +
-          num(a, 1, 100) +
-          '/200)*2:trunc(ih*' +
-          num(b, 1, 100) +
-          '/200)*2',
-      )
+    if (id === 2) {
+      // Chroma subsampling needs even dimensions. Avoid rounding a small crop down to zero.
+      const edge = (axis, value) =>
+        'max(2,trunc(' + axis + '*' + num(value, 1, 100) + '/200)*2)'
+      vf.push("crop='" + edge('iw', a) + "':'" + edge('ih', b) + "'")
+    }
     if (id === 3)
       vf.push(
         a === '90'

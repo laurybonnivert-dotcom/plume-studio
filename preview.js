@@ -18,7 +18,14 @@ export function picture(host, source, tag = 'img') {
     if (!source.videoRef) URL.revokeObjectURL(url)
   }
 }
-export async function inspect(host, source, name, read, render) {
+export async function inspect(
+  host,
+  source,
+  name,
+  read,
+  render,
+  initialPage = 1,
+) {
   const suffix = name.split('.').pop().toLowerCase()
   let release = () => {},
     n = 1,
@@ -66,7 +73,7 @@ export async function inspect(host, source, name, read, render) {
     prev.onclick = () => show(n - 1)
     next.onclick = () => show(n + 1)
     page.onchange = () => show(page.value)
-    await show(1)
+    await show(initialPage)
     return () => {
       token++
       doc.loadingTask?.destroy()

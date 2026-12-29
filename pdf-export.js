@@ -1,5 +1,9 @@
 import { PDFDocument, rgb, degrees, LineCapStyle } from 'pdf-lib'
 import { removeOriginals } from './pdf-text'
+// Standard PDF fonts have no narrow no-break space. Measure and draw
+// the same substitute in the workbench and the exported document.
+export const standardText = (text) =>
+  text.normalize('NFC').replace(/[\u2007\u2009\u200a\u202f\u00a0]/g, ' ')
 const color = (hex) =>
   rgb(
     ...hex
@@ -91,7 +95,9 @@ export async function exportPDF(file, objects, { read, render, tick }) {
           const name = fontName(o)
           if (!fonts.has(name)) fonts.set(name, await out.embedFont(name))
           const font = fonts.get(name)
-          for (const [line, str] of o.text.split('\n').entries()) {
+          for (const [line, str] of standardText(o.text)
+            .split('\n')
+            .entries()) {
             try {
               font.encodeText(str)
             } catch {

@@ -1,0 +1,203 @@
+import {
+  PDFName,
+  PDFString,
+  PDFStream,
+  PDFObjectCopier,
+  PDFPage,
+  PDFDict,
+  PDFHexString,
+} from 'pdf-lib'
+const key = PDFName.of
+
+// A page copy omits document-level information. Keep the original file
+// specifications and streams, including their descriptions and Unicode names.
+export function preserveDocument(src, target) {
+  const { copy } = PDFObjectCopier.for(src.context, target.context)
+  const info = src.context.trailerInfo.Info
+  if (info) target.context.trailerInfo.Info = copy(info)
+  for (const name of ['Metadata', 'AF', 'Lang']) {
+    const value = src.catalog.get(key(name))
+    if (value) target.catalog.set(key(name), copy(value))
+  }
+  const files = src.catalog.lookup(key('Names'))?.get(key('EmbeddedFiles'))
+  if (files)
+    target.catalog.set(
+      key('Names'),
+      target.context.obj({ EmbeddedFiles: copy(files) }),
+    )
+}
+
+// A widget is part of both a page and a document-wide field tree. Copy only
+// branches used by selected pages. A second occurrence gets independent fields.
+export function pageTransfer(src, target) {
+  const ctx = target.context
+  const { copy } = PDFObjectCopier.for(src.context, ctx)
+  const sourceForm = src.catalog.AcroForm()
+  const roots = new Set()
+  const visitedPages = new Set()
+  const shared = new Map()
+  let form
+  function prepareForm() {
+    if (form) return
+    form = target.catalog.getOrCreateAcroForm()
+    for (const entry of form.Fields()?.asArray() || []) {
+      const title = ctx.lookup(entry).lookup(key('T'))
+      if (title?.decodeText) roots.add(title.decodeText())
+    }
+    if (!sourceForm) return
+    for (const name of ['DA', 'Q', 'NeedAppearances']) {
+      const value = sourceForm.get(key(name))
+      if (value && !form.dict.has(key(name)))
+        form.dict.set(key(name), copy(value))
+    }
+    // Merge default resources without replacing fonts already in use.
+    const resources = sourceForm.lookup(key('DR'))
+    if (resources instanceof PDFDict) {
+      const dest = form.dict.lookup(key('DR')) || ctx.obj({})
+      for (const [type, entry] of resources.entries()) {
+        const group = src.context.lookup(entry)
+        const existing = dest.lookup(type)
+        if (!existing) dest.set(type, copy(entry))
+        else if (group instanceof PDFDict && existing instanceof PDFDict) {
+          for (const [name, value] of group.entries())
+            if (!existing.has(name)) existing.set(name, copy(value))
+        }
+      }
+      form.dict.set(key('DR'), dest)
+    }
+  }
+
+  function branch(original, parents, depth = 0) {
+    if (depth > 64) throw Error('Arborescence de formulaire incorrecte.')
+    if (parents.has(original)) return parents.get(original)
+    const source = original.clone()
+    for (const name of ['Parent', 'Kids', 'P']) source.delete(key(name))
+    const dict = copy(source)
+    const ref = ctx.register(dict)
+    const parent = original.lookup(key('Parent'))
+    if (parent instanceof PDFDict) {
+      const ancestor = branch(parent, parents, depth + 1)
+      dict.set(key('Parent'), ancestor.ref)
+      ancestor.dict.lookup(key('Kids')).push(ref)
+    } else {
+      const title = dict.lookup(key('T'))?.decodeText?.() || 'Champ'
+      let name = title
+      for (let suffix = 2; roots.has(name); suffix++)
+        name = title + ' (' + suffix + ')'
+      roots.add(name)
+      dict.set(key('T'), PDFHexString.fromText(name))
+      form.addField(ref)
+    }
+    if (depth > 0) dict.set(key('Kids'), ctx.obj([]))
+    const node = { dict, ref }
+    parents.set(original, node)
+    return node
+  }
+  function isWidget(ref) {
+    const annotation = src.context.lookup(ref)
+    return (
+      annotation instanceof PDFDict &&
+      annotation.lookup(key('Subtype')) === key('Widget')
+    )
+  }
+  function widgets(page, destination, place) {
+    const parents = visitedPages.has(page.ref) ? new Map() : shared
+    visitedPages.add(page.ref)
+    for (const ref of page.node.Annots()?.asArray() || []) {
+      if (!isWidget(ref)) continue
+      prepareForm()
+      const original = src.context.lookup(ref)
+      const widget = branch(original, parents)
+      widget.dict.set(key('P'), destination.ref)
+      if (place) place(widget.dict)
+      destination.node.addAnnot(widget.ref)
+    }
+  }
+  function append(page) {
+    const leaf = page.node.clone()
+    const annots = page.node.Annots()
+    if (annots)
+      leaf.set(
+        key('Annots'),
+        src.context.obj(annots.asArray().filter((r) => !isWidget(r))),
+      )
+    const clone = copy(leaf)
+    const result = target.addPage(
+      PDFPage.of(clone, ctx.register(clone), target),
+    )
+    widgets(page, result)
+  }
+  return { append, widgets }
+}
+
+// A sheet has no page rotation. Apply the source page's rotation both to
+// the rectangle and to each appearance (including on/off states).
+export function placeWidget(widget, view, x, y, scale) {
+  const ctx = widget.context
+  const box = widget.lookup(key('Rect'))?.asRectangle()
+  if (!box) throw Error('Champ sans position dans le formulaire.')
+  const [a, b, c, d, e, f] = view.matrix
+  const map = (u, v) => [a * u + c * v + e, b * u + d * v + f]
+  const [u, v] = map(box.x, box.y)
+  const [p, q] = map(box.x + box.width, box.y + box.height)
+  const left = Math.max(0, Math.min(u, p)),
+    right = Math.min(view.width, Math.max(u, p))
+  const bottom = Math.max(0, Math.min(v, q)),
+    top = Math.min(view.height, Math.max(v, q))
+  if (left >= right || bottom >= top) {
+    // Do not expose a field located entirely outside the source crop.
+    const flags = widget.lookup(key('F'))?.asNumber() || 0
+    widget.set(key('F'), ctx.obj(flags | 2))
+    return
+  }
+  widget.set(
+    key('Rect'),
+    ctx.obj([
+      x + left * scale,
+      y + bottom * scale,
+      x + right * scale,
+      y + top * scale,
+    ]),
+  )
+  // Keep fixed text sizes proportional when the viewer enters edit mode.
+  const da =
+    widget.lookup(key('DA')) || widget.lookup(key('Parent'))?.lookup(key('DA'))
+  if (da?.decodeText) {
+    const value = da
+      .decodeText()
+      .replace(
+        /(\d+(?:\.\d+)?)\s+Tf\b/g,
+        (_, size) => Number((+size * scale).toFixed(3)) + ' Tf',
+      )
+    widget.set(key('DA'), PDFString.of(value))
+  }
+  if (!view.angle) return
+  const style = widget.lookup(key('MK'))?.clone() || ctx.obj({})
+  const rotation = style.lookup(key('R'))?.asNumber() || 0
+  style.set(key('R'), ctx.obj((rotation - view.angle + 360) % 360))
+  widget.set(key('MK'), style)
+  function rotate(value, depth = 0) {
+    const obj = ctx.lookup(value)
+    if (obj instanceof PDFStream) {
+      const stream = obj.clone(ctx)
+      const matrix = stream.dict.lookup(key('Matrix'))
+      const m = matrix
+        ? matrix.asArray().map((n) => ctx.lookup(n).asNumber())
+        : [1, 0, 0, 1, 0, 0]
+      const rotated = []
+      for (let i = 0; i < 6; i += 2)
+        rotated.push(a * m[i] + c * m[i + 1], b * m[i] + d * m[i + 1])
+      stream.dict.set(key('Matrix'), ctx.obj(rotated))
+      return ctx.register(stream)
+    }
+    if (obj instanceof PDFDict && depth < 2) {
+      const result = ctx.obj({})
+      for (const [name, ref] of obj.entries())
+        result.set(name, rotate(ref, depth + 1))
+      return result
+    }
+    return value
+  }
+  const appearance = widget.get(key('AP'))
+  if (appearance) widget.set(key('AP'), rotate(appearance))
+}

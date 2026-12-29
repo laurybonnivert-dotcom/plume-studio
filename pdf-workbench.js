@@ -1,5 +1,5 @@
 import { blocks, removeOriginals } from './pdf-text'
-import { strokePoints } from './pdf-export'
+import { strokePoints, standardText } from './pdf-export'
 
 const tools = [
   [
@@ -117,7 +117,7 @@ function fitText(o, c) {
     'px "' +
     family[o.font] +
     '"'
-  const lines = o.text.split('\n')
+  const lines = standardText(o.text).split('\n')
   o.w = Math.max(8, ...lines.map((s) => c.measureText(s).width))
   o.h = o.size * (1 + 1.22 * (lines.length - 1))
   return lines

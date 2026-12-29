@@ -63,6 +63,15 @@ export async function checkPDF(api) {
   }
   const edits = [
     { ...original, text: '13 700 euros', w: 150, h: 20 },
+    {
+      ...base,
+      kind: 'text',
+      x: 40,
+      y: 480,
+      text: '«\u202f1\u202f234,56 €\u202f»',
+      size: 15,
+      font: 'Helvetica',
+    },
     { ...base, kind: 'highlight', color: '#ffdd23' },
     { ...base, kind: 'rect', x: 200 },
     {
@@ -118,6 +127,11 @@ export async function checkPDF(api) {
       strings.includes('sentier'),
     'remplacement effectif',
   )
+  assert(
+    strings.includes('« 1 234,56 € »'),
+    'espaces fines et prix en français',
+  )
+  console.log('PASS espaces fines insécables et montant en euros')
   const cv = await api.render(doc, 2, 1)
   const rgba = cv.getContext('2d').getImageData(90, 130, 1, 1).data
   assert(
@@ -288,6 +302,12 @@ export async function checkWorkbench() {
   set('y', 412)
   await act('next')
   assert($('.wb-page').value === '2', 'navigation')
+  await $('#run').onclick()
+  assert(
+    $('#out input')?.value === '2' && $('#out canvas'),
+    'aperçu de la page courante',
+  )
+  console.log('PASS aperçu du résultat sur la page courante')
   await act('prev')
   assert(
     document.querySelectorAll('.wb-list button').length === 5,
@@ -492,5 +512,223 @@ async function checkFormFormat({ pdf, read, render }) {
   }
   console.log(
     'PASS formulaires visibles et modifiables en A4, A3 et Lettre sur pages droites et tournées',
+  )
+}
+
+export async function checkDocumentCopy({ pdf, read }) {
+  const doc = await PDFDocument.create()
+  doc.setTitle('Titre du document')
+  doc.setAuthor('Mme Exemple')
+  doc.setSubject('Assemblage')
+  doc.addPage([300, 400])
+  doc.addPage([450, 600])
+  await doc.attach(new Uint8Array([5, 6, 7]), 'Annexe été.txt')
+  const file = new File([await doc.save()], 'test.pdf')
+  for (const order of ['1,2', '2,1', '2,2,1']) {
+    const [data] = await pdf(0, [file], [order])
+    const edited = await PDFDocument.load(data)
+    assert(
+      edited.getTitle() === 'Titre du document' &&
+        edited.getAuthor() === 'Mme Exemple' &&
+        edited.getSubject() === 'Assemblage',
+      'informations du document modifiées',
+    )
+    assert(
+      edited
+        .getPages()
+        .map((p) => (p.getWidth() === 300 ? 1 : 2))
+        .join() === order,
+      'ordre des pages incorrect',
+    )
+    const parsed = await read(new Blob([data]))
+    try {
+      const files = await parsed.getAttachments()
+      assert(
+        files?.['Annexe été.txt']?.content.join() === '5,6,7',
+        'annexe absente ou incomplète',
+      )
+    } finally {
+      await parsed.loadingTask.destroy()
+    }
+  }
+  console.log(
+    'PASS titre, auteur, sujet et pièce jointe après organisation et duplication',
+  )
+}
+
+export async function checkFieldTransfer({ pdf, read }) {
+  const d = await PDFDocument.create()
+  const first = d.addPage([300, 400])
+  const second = d.addPage([300, 400])
+  first.drawText('Réservation', { x: 40, y: 350, size: 15 })
+  const form = d.getForm()
+  const field = form.createTextField('Client')
+  field.addToPage(first, { x: 40, y: 190, width: 180, height: 28 })
+  field.setText('Bonjour Plume')
+  const check = form.createCheckBox('Accord')
+  check.addToPage(second, { x: 50, y: 130, width: 24, height: 24 })
+  check.check()
+  const city = form.createTextField('Adresse.Ville')
+  city.addToPage(second, { x: 70, y: 250, width: 150, height: 22 })
+  city.setText('Paris')
+  const file = new File([await d.save()], 'réservation.pdf')
+  for (const [id, files, options, expected] of [
+    [1, [file, file], [], 6],
+    [0, [file], ['2,1'], 3],
+    [0, [file], ['1,1,2'], 4],
+    [6, [file], ['1'], 1],
+    [4, [file], ['2'], 1],
+    [7, [file], ['Inversé'], 3],
+    [5, [file], [], 3],
+  ]) {
+    const [bytes] = await pdf(id, files, options)
+    const doc = await PDFDocument.load(bytes)
+    const out = doc.getForm()
+    assert(
+      out.getFields().length === expected,
+      'nombre de champs après copie ' + id,
+    )
+    assert(
+      out.getTextField('Client').getText() === 'Bonjour Plume',
+      'valeur du champ copié',
+    )
+    if (expected > 1) {
+      assert(out.getCheckBox('Accord').isChecked(), 'case cochée perdue')
+      assert(
+        out.getTextField('Adresse.Ville').getText() === 'Paris',
+        'nom de champ imbriqué perdu',
+      )
+    }
+    const parsed = await read(new Blob([bytes]))
+    try {
+      assert(
+        (await parsed.getFieldObjects())?.Client,
+        'champ non détecté dans le lecteur',
+      )
+      const widgets = []
+      for (let i = 1; i <= parsed.numPages; i++) {
+        const page = await parsed.getPage(i)
+        widgets.push(
+          ...(await page.getAnnotations()).filter(
+            (a) => a.subtype === 'Widget',
+          ),
+        )
+      }
+      assert(
+        new Set(widgets.map((a) => a.id)).size === expected,
+        'références de champs partagées',
+      )
+    } finally {
+      await parsed.loadingTask.destroy()
+    }
+    out.getTextField('Client').setText('Modifié')
+    const after = (await PDFDocument.load(await doc.save())).getForm()
+    assert(
+      after.getTextField('Client').getText() === 'Modifié',
+      'champ non éditable',
+    )
+    if (expected > 3)
+      assert(
+        after.getTextField('Client (2)').getText() === 'Bonjour Plume',
+        'modification propagée à la copie',
+      )
+  }
+  console.log(
+    'PASS formulaires modifiables après fusion, organisation et extraction, copies indépendantes',
+  )
+}
+
+export async function checkSheetForms({ pdf, read, render }) {
+  const source = await PDFDocument.create()
+  const form = source.getForm()
+  for (let n = 0; n < 4; n++) {
+    const page = source.addPage([340, 480])
+    page.setRotation(degrees(90 * n))
+    page.setCropBox(20, 40, 300, 400)
+    const text = form.createTextField('Client ' + n)
+    text.addToPage(page, {
+      x: 60,
+      y: 205,
+      width: 170,
+      height: 35,
+      borderWidth: 0,
+    })
+    text.setText('Bonjour Plume')
+    const box = form.createCheckBox('Accord ' + n)
+    box.addToPage(page, { x: 80, y: 125, width: 35, height: 35 })
+    box.check()
+  }
+  const file = new File([await source.save()], 'champs seuls.pdf')
+  for (const count of [2, 4, 9]) {
+    const [data] = await pdf(10, [file], [String(count)])
+    const edited = await PDFDocument.load(data)
+    const fields = edited.getForm()
+    assert(fields.getFields().length === 8, 'champs perdus sur la planche')
+    const doc = await read(new Blob([data]))
+    try {
+      assert(doc.numPages === Math.ceil(4 / count), 'nombre de planches')
+      const cols = count === 2 ? 2 : Math.sqrt(count)
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p)
+        const view = page.getViewport({ scale: 1 })
+        const canvas = await render(doc, p, 2)
+        const pixels = canvas
+          .getContext('2d')
+          .getImageData(0, 0, canvas.width, canvas.height).data
+        const widgets = (await page.getAnnotations()).filter(
+          (a) => a.subtype === 'Widget',
+        )
+        assert(
+          widgets.length === Math.min(count, 4 - (p - 1) * count) * 2,
+          'liaison entre feuille et champs',
+        )
+        for (const widget of widgets) {
+          const id = Number(widget.fieldName.split(' ')[1])
+          const [x0, y0, x1, y1] = view.convertToViewportRectangle(widget.rect)
+          const x = Math.min(x0, x1),
+            y = Math.min(y0, y1)
+          const w = Math.abs(x0 - x1),
+            h = Math.abs(y0 - y1)
+          const cw = view.width / cols,
+            ch = (view.height * cols) / count
+          assert(
+            Math.floor(x / cw) === id % cols &&
+              Math.floor(y / ch) === Math.floor((id % count) / cols),
+            'mauvaise cellule',
+          )
+          let ink = 0
+          for (let j = Math.ceil(2 * y) + 3; j < 2 * (y + h) - 3; j++)
+            for (let i = Math.ceil(2 * x) + 3; i < 2 * (x + w) - 3; i++)
+              if (pixels[(j * canvas.width + i) * 4] < 170) ink++
+          assert(
+            ink > 3,
+            'apparence invisible ' + widget.fieldName + ' / ' + count,
+          )
+          if (widget.fieldName.startsWith('Client')) {
+            assert(
+              widget.fieldValue === 'Bonjour Plume' && w > h === (id % 2 === 0),
+              'contenu ou orientation',
+            )
+          } else
+            assert(
+              fields.getCheckBox(widget.fieldName).isChecked(),
+              'case décochée',
+            )
+        }
+      }
+    } finally {
+      await doc.loadingTask.destroy()
+    }
+    fields.getTextField('Client 1').setText('Modifié')
+    fields.getCheckBox('Accord 2').uncheck()
+    const result = (await PDFDocument.load(await edited.save())).getForm()
+    assert(
+      result.getTextField('Client 1').getText() === 'Modifié' &&
+        !result.getCheckBox('Accord 2').isChecked(),
+      'planche non modifiable',
+    )
+  }
+  console.log(
+    'PASS formulaires visibles et modifiables sur les planches de 2, 4 et 9 pages, quatre rotations',
   )
 }
