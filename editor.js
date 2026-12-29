@@ -207,7 +207,7 @@ export function edit(doc, view, fields, render, saved, type, notify) {
       }
       paint()
     } catch {
-      notify('Choisissez une page entre 1 et ' + doc.numPages + '.')
+      notify('Indiquez un numéro de page entier entre 1 et ' + doc.numPages + '.')
     }
   }
   fields.forEach((f) => (f.oninput = paint))

@@ -28,6 +28,48 @@ function preserveDocument(src, target, copy) {
     )
 }
 
+// Build a single name tree for all sources. Keep the original file
+// specifications (including descriptions, MIME types and associated files).
+export function mergedFiles(target, uniqueName) {
+  const ctx = target.context,
+    entries = [],
+    used = new Set()
+  function collect(src, copy) {
+    const seen = new Set()
+    function walk(node, depth = 0) {
+      if (!node || seen.has(node)) return
+      if (depth > 64) throw Error('Liste de pièces jointes trop imbriquée.')
+      seen.add(node)
+      const names = node.lookup(key('Names'))
+      for (let j = 0; j < (names?.size() || 0); j += 2) {
+        const spec = names.lookup(j + 1)
+        const title =
+          spec.lookup(key('UF'))?.decodeText() ||
+          spec.lookup(key('F'))?.decodeText() ||
+          names.lookup(j).decodeText()
+        const label = uniqueName(title, used)
+        entries.push([PDFHexString.fromText(label), copy(names.get(j + 1))])
+      }
+      for (const kid of node.lookup(key('Kids'))?.asArray() || [])
+        walk(src.context.lookup(kid), depth + 1)
+    }
+    walk(src.catalog.lookup(key('Names'))?.lookup(key('EmbeddedFiles')))
+    const links = src.catalog.lookup(key('AF'))
+    if (links instanceof PDFArray) {
+      const combined = target.catalog.lookup(key('AF')) || ctx.obj([])
+      for (const spec of links.asArray()) combined.push(copy(spec))
+      target.catalog.set(key('AF'), combined)
+    }
+  }
+  function finish() {
+    if (!entries.length) return
+    entries.sort(([a], [b]) => (a.asString() < b.asString() ? -1 : 1))
+    const tree = target.catalog.lookup(key('Names')) || ctx.obj({})
+    tree.set(key('EmbeddedFiles'), ctx.obj({ Names: entries.flat() }))
+    target.catalog.set(key('Names'), tree)
+  }
+  return { collect, finish }
+}
 // Resolve names before copying. A name from one input must never point to a
 // different file's page after merging.
 function localDestinations(src) {
@@ -65,7 +107,7 @@ function outlines(src, target, navigate, copy) {
     seen = new Set()
   function children(original, parent, depth) {
     if (depth > 64) throw Error('Signets trop imbriqués.')
-    let previous,
+    let previous = ctx.lookup(parent).get(key('Last')),
       visible = 0
     for (
       let node = original.lookup(key('First'));
@@ -102,11 +144,14 @@ function outlines(src, target, navigate, copy) {
     return visible
   }
   // Register a placeholder before linking children to their parent.
-  const root = ctx.obj({ Type: 'Outlines' }),
-    ref = ctx.register(root)
+  const ref =
+    target.catalog.get(key('Outlines')) ||
+    ctx.register(ctx.obj({ Type: 'Outlines' }))
+  const root = ctx.lookup(ref)
+  const prior = root.lookup(key('Count'))?.asNumber() || 0
   const count = children(source, ref, 0)
   if (count) {
-    root.set(key('Count'), ctx.obj(count))
+    root.set(key('Count'), ctx.obj(prior + count))
     target.catalog.set(key('Outlines'), ref)
   }
 }
@@ -118,6 +163,7 @@ export function pageTransfer(
   target,
   selection = src.getPageIndices(),
   preserve = false,
+  merge,
 ) {
   const ctx = target.context
   const copier = PDFObjectCopier.for(src.context, ctx)
@@ -146,8 +192,9 @@ export function pageTransfer(
     out.set(key('Dest'), copy(dest))
     return true
   }
-  if (preserve) {
-    preserveDocument(src, target, copy)
+  if (preserve) preserveDocument(src, target, copy)
+  if (merge) merge.collect(src, copy)
+  if (preserve || merge) {
     outlines(src, target, navigate, copy)
   }
   const sourceForm = src.catalog.AcroForm()

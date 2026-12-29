@@ -16,7 +16,7 @@ import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { pageTransfer, placeWidget } from './pdf-pages'
+import { pageTransfer, placeWidget, mergedFiles } from './pdf-pages'
 import {
   checkPDF,
   fixture,
@@ -27,6 +27,7 @@ import {
   checkSheetForms,
   checkAudit,
   check145,
+  check146,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -276,15 +277,15 @@ function openTool(i, title, ic, resume = false) {
           12: 'Cliquez sur la page pour placer le texte. Ajoutez plusieurs éléments avant de vérifier le résultat.',
           16: 'Cliquez pour positionner une note. Le PDF affichera une icône de commentaire.',
           20: 'Placez chaque champ sur la page et donnez-lui un nom unique.',
-          1: 'Ajoutez au moins deux PDF.',
+          1: 'Ajoutez au moins deux PDF. Les signets et les pièces jointes seront conservés.',
           5: 'Seules les pages entièrement blanches sans texte ni annotation sont retirées. Vérifiez le résultat avant de l’enregistrer.',
           18: 'Les informations existantes sont préremplies. Videz un champ pour effacer sa valeur.',
           11: 'Remplace les signets par une liste simple.',
-          15: 'Deux PDF. Le second se superpose au premier avec ses champs et ses notes.',
+          15: 'Choisissez deux PDF de même longueur, ou une seule page en deuxième position pour la répéter sur toutes les pages. Les champs et les notes sont conservés.',
           21: 'TXT, DOCX (titres, images, tableaux) ou image.',
           22: 'Word conserve les sauts de page et les tailles de texte approximatives. Pour un scan, utilisez OCR.',
           26: 'Le mode sans perte conserve le texte et les liens. Les autres modes transforment les pages en images JPEG.',
-          27: 'Ajoutez votre CV et vos justificatifs PDF après la lettre.',
+          27: 'Ajoutez votre CV et vos justificatifs PDF après la lettre. Vérifiez aussi leurs pièces jointes avant tout envoi.',
           28: 'Capture le premier écran après avoir masqué la fenêtre.',
           30: 'Ouvrez un PDF pour corriger son texte, ajouter des éléments, remplir ou signer le document.',
           29: 'Numérisez avec l’utilitaire du système, puis ajoutez l’image enregistrée.',
@@ -1302,19 +1303,21 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   const d = await PDF.create(),
     z = new Zip(),
     f = fs[0]
-  async function append(file) {
+  async function append(file, merge) {
     const src = await PDF.load(await file.arrayBuffer())
-    const transfer = pageTransfer(src, d)
+    const transfer = pageTransfer(src, d, undefined, false, merge)
     for (const page of src.getPages()) transfer.append(page)
   }
   if (i === 1 || i === 27) {
+    const merge = mergedFiles(d, attachmentName)
     if (i === 27)
       await letter(d, a + '\n\nCandidature au poste de ' + b + '\n\n' + c)
     else if (fs.length < 2) throw Error('Choisissez deux PDF ou plus.')
     for (const [k, file] of fs.entries()) {
       await tick(k, fs.length, 'Fichier')
-      await append(file)
+      await append(file, merge)
     }
+    merge.finish()
     return save(d)
   }
   if ([21, 23, 28, 29].includes(i)) {
@@ -1354,7 +1357,10 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
         for (const [k, file] of Object.entries(
           (await doc.getAttachments()) || {},
         ))
-          z.file(attachmentName(k, used), file.content)
+          z.file(
+            attachmentName(file.filename || file.rawFilename || k, used),
+            file.content,
+          )
         return await pack(z)
       }
       let imgNo = 0
@@ -1617,7 +1623,9 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const entries = t ? [...saved, [a, b, c, t, u]] : saved
     if (!entries.length) throw Error('Ajoutez un élément.')
     for (const [a, b, c, t, u] of entries) {
-      const pg = pages[check(a, n) - 1],
+      if (!/^\d+$/.test(String(a).trim()) || +a < 1 || +a > n)
+        throw Error(`Indiquez un numéro de page entier entre 1 et ${n}.`)
+      const pg = pages[Number(a) - 1],
         box = pg.getCropBox(),
         angle = (pg.getRotation().angle + 360) % 360
       const fx = check(b, 99, 0) / 100,
@@ -1668,10 +1676,15 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 15) {
     if (fs.length !== 2) throw Error('Ajoutez deux PDF.')
     const other = await PDF.load(await fs[1].arrayBuffer())
+    const count = other.getPageCount()
+    if (count !== n && count !== 1)
+      throw Error(
+        `Le premier PDF contient ${n} page${n > 1 ? 's' : ''} et le second ${count}. Choisissez deux PDF de même longueur ou une seule page à répéter en second.`,
+      )
     const transfer = pageTransfer(other, src, [])
     for (const k of ids) {
       const pg = pages[k]
-      const overlay = other.getPage(k % other.getPageCount())
+      const overlay = other.getPage(count === 1 ? 0 : k)
       const base = layout(pg),
         layer = layout(overlay)
       transfer.widgets(overlay, pg, (widget) =>
@@ -1728,6 +1741,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await check146({ pdf, read, images })
   await check145({ pdf, read, images, render })
   await checkAudit({ pdf, read, images })
   await checkSheetForms({ pdf, read, render })

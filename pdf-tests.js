@@ -1147,3 +1147,104 @@ export async function check145({ pdf, read, images, render }) {
   }
   console.log('PASS flou sans halo, entrée opaque et semi-transparente')
 }
+
+export async function check146({ pdf, read, images }) {
+  const wrap = (bytes) => new File([bytes], 'test.pdf')
+  async function fixture(n) {
+    const d = await PDFDocument.create()
+    for (let i = 0; i < n; i++) d.addPage().drawText('Page ' + i)
+    await d.attach(new Uint8Array([n]), 'budget.txt')
+    const raw = await PDFDocument.load(await d.save())
+    const k = raw.context
+    const names = raw.catalog
+      .lookup(k.obj('Names'))
+      .lookup(k.obj('EmbeddedFiles'))
+      .lookup(k.obj('Names'))
+    names.set(0, names.lookup(0).constructor.fromText('Annexe'))
+    return wrap(
+      (
+        await pdf(
+          11,
+          [wrap(await raw.save())],
+          [
+            Array.from({ length: n }, (_, i) => i + 1 + ' Entrée ' + i).join(
+              '\n',
+            ),
+          ],
+        )
+      )[0],
+    )
+  }
+  const [one, two, three] = await Promise.all([1, 2, 3].map(fixture))
+  for (const id of [1, 27]) {
+    const start = id === 27 ? 1 : 0
+    const [result] = await pdf(
+      id,
+      [two, three],
+      ['Nom', 'Poste', 'Candidature'],
+    )
+    const doc = await read(wrap(result))
+    try {
+      const marks = await doc.getOutline()
+      assert(
+        doc.numPages === 5 + start && marks?.length === 5,
+        'fusion des signets',
+      )
+      for (const [j, mark] of marks.entries())
+        assert(
+          (await doc.getPageIndex(mark.dest[0])) === j + start,
+          'destination après fusion',
+        )
+      const files = await doc.getAttachments()
+      assert(
+        Object.keys(files).length === 2 &&
+          Object.values(files)
+            .map((f) => f.content[0])
+            .sort()
+            .join() === '2,3',
+        'fusion des annexes',
+      )
+    } finally {
+      await doc.destroy()
+    }
+  }
+  console.log(
+    'PASS signets et annexes homonymes dans la fusion et la candidature',
+  )
+  for (const files of [
+    [one, three],
+    [three, two],
+    [three, one],
+    [two, two],
+  ]) {
+    let blocked = false
+    try {
+      await pdf(15, files, [])
+    } catch (e) {
+      if (!e.message.includes('même longueur')) throw e
+      blocked = true
+    }
+    assert(
+      blocked ===
+        (files[1] === three || (files[0] === three && files[1] === two)),
+      'superposition de longueurs différentes',
+    )
+  }
+  for (const i of [12, 16, 20]) {
+    let blocked = false
+    try {
+      await pdf(i, [two], ['1,5', '10', '10', 'Essai', '16'])
+    } catch (e) {
+      blocked = e.message.includes('entier')
+    }
+    assert(blocked, 'numéro de page décimal')
+  }
+  console.log('PASS superposition sans troncature et numéro de page entier')
+  const [zip] = await pdf(9, [one], [])
+  const archive = await (await import('jszip')).default.loadAsync(zip)
+  assert(
+    (await archive.file('budget.txt').async('uint8array'))[0] === 1,
+    'nom de pièce jointe',
+  )
+  console.log('PASS extension de la pièce jointe distincte du libellé PDF')
+}
