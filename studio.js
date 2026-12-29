@@ -600,7 +600,18 @@ function openTool(i, title, ic, resume = false) {
     const add = (name, fn) => {
       const b = el('button', name)
       $('#extra').append(b)
-      b.onclick = () => fn().catch((e) => msg(e.message))
+      b.onclick = async () => {
+        if (b.disabled || !pick.isConnected) return
+        b.disabled = true
+        try {
+          await fn()
+        } catch (e) {
+          if (pick.isConnected) msg(e.message)
+        } finally {
+          b.disabled = false
+        }
+      }
+      return b
     }
     if (i === 28)
       add('Capturer l’écran', async () =>
@@ -615,22 +626,55 @@ function openTool(i, title, ic, resume = false) {
         if (!(await nativePDF.scanner()))
           msg('Ouvrez votre logiciel de numérisation puis importez une image.')
       })
-      add('Activer la caméra', async () => {
+      const activate = add('Activer la caméra', async () => {
         if (stream?.active) return
-        stream = await navigator.mediaDevices.getUserMedia({ video: true })
-        const v = document.createElement('video')
-        v.srcObject = stream
-        $('#extra').append(v)
-        await v.play()
-        add('Prendre la photo', async () => {
-          const c = canvas(v.videoWidth, v.videoHeight)
-          c.getContext('2d').drawImage(v, 0, 0)
-          stream.getTracks().forEach((x) => x.stop())
-          v.remove()
-          pick.addFiles([
-            new File([await blob(c)], 'photo.png', { type: 'image/png' }),
-          ])
+        const camera = await navigator.mediaDevices.getUserMedia({
+          video: true,
         })
+        const video = document.createElement('video')
+        let capture, stop
+        const close = () => {
+          camera.getTracks().forEach((track) => track.stop())
+          if (stream === camera) stream = null
+          video.srcObject = null
+          video.remove()
+          capture?.remove()
+          stop?.remove()
+          activate.hidden = false
+        }
+        if (!pick.isConnected) {
+          close()
+          return
+        }
+        stream = camera
+        video.srcObject = camera
+        video.muted = true
+        $('#extra').append(video)
+        try {
+          await video.play()
+          if (!pick.isConnected || !camera.active) {
+            close()
+            return
+          }
+          activate.hidden = true
+          capture = add('Prendre la photo', async () => {
+            if (!video.videoWidth || !video.videoHeight)
+              throw Error('Attendez que la caméra soit prête.')
+            const c = canvas(video.videoWidth, video.videoHeight)
+            c.getContext('2d').drawImage(video, 0, 0)
+            close()
+            pick.addFiles([
+              new File([await blob(c)], 'photo.png', { type: 'image/png' }),
+            ])
+          })
+          stop = add('Arrêter la caméra', async () => close())
+          camera
+            .getVideoTracks()[0]
+            ?.addEventListener('ended', close, { once: true })
+        } catch (e) {
+          close()
+          throw e
+        }
       })
     }
   }
@@ -751,7 +795,11 @@ function openTool(i, title, ic, resume = false) {
         'Enregistrer · ' + Math.ceil(result.size / 1024) + ' Ko',
       )
       link.download =
-        (files[0]?.name.replace(/\.[^.]+$/, '') || 'Document') + ' - ' + name
+        tab === 1 && files.length === 1 && name.startsWith('1-')
+          ? name.slice(2).replace(/(\.[^.]+)$/, ' - Plume$1')
+          : (files[0]?.name.replace(/\.[^.]+$/, '') || 'Document') +
+            ' - ' +
+            name
       link.href = url
       out.append(link)
       show()
@@ -886,7 +934,10 @@ async function images(i, fs, [a, b], preview = false) {
             : 1,
           w = im.width * ratio,
           h = im.height * ratio
-        if (preview && i === 2) a = Math.min(check(a, 16000), w)
+        const target = i === 2 ? check(a, 16000) : 0
+        const resizeWidth = preview
+          ? Math.min(target, 1280, (1280 * im.width) / im.height)
+          : target
         if (i === 10) {
           all.push(im)
           continue
@@ -894,7 +945,7 @@ async function images(i, fs, [a, b], preview = false) {
         const swap = i === 4 && a !== '180'
         const c =
           i === 2
-            ? canvas(check(a, 16000), (h * a) / w)
+            ? canvas(resizeWidth, (h * resizeWidth) / w)
             : i === 3
               ? canvas((w * check(a, 100)) / 100, (h * check(b, 100)) / 100)
               : swap
@@ -923,7 +974,6 @@ async function images(i, fs, [a, b], preview = false) {
         if (i === 2) x.scale(c.width / w, c.height / h)
         x.drawImage(im, -w / 2, -h / 2, w, h)
         x.restore()
-        im.close()
         if (i === 9) {
           x.font = 'bold ' + Math.max(12, w / 23) + 'px sans-serif'
           x.fillStyle = '#fffd'
@@ -1526,6 +1576,35 @@ window.selftest = async () => {
     }
     throw Error(label + ' ' + ($('#msg')?.textContent || ''))
   }
+  // The permission prompt may finish after the user has left the camera.
+  home(0)
+  openTool(29, 'Scanner ou photo')
+  const devices = navigator.mediaDevices
+  const camera = cv.captureStream(1)
+  try {
+    let finish
+    devices.getUserMedia = () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    const activate = $('#extra button:last-child')
+    const request = activate.onclick()
+    home(1)
+    openTool(7, 'Noir et blanc')
+    finish(camera)
+    await request
+    if (camera.active || $('#extra video'))
+      throw Error('Caméra active après avoir quitté le scanner')
+  } finally {
+    delete devices.getUserMedia
+    camera.getTracks().forEach((track) => track.stop())
+  }
+  const [enlarged] = await images(2, [im], ['975'], true)
+  const resized = await createImageBitmap(enlarged)
+  if (resized.width !== 975 || resized.height !== 225)
+    throw Error('Aperçu de l’agrandissement incorrect')
+  resized.close()
+  console.log('PASS fermeture caméra simulée et agrandissement image')
   const large = canvas(2560, 512)
   const original = new File([await blob(large)], 'large.png', {
     type: 'image/png',
@@ -1554,6 +1633,9 @@ window.selftest = async () => {
     () => document.querySelectorAll('.proof img').length === 2,
     'Aperçu image absent',
   )
+  await $('#run').onclick()
+  if ($('#out a')?.download !== 'test - Plume.png')
+    throw Error('Nom de sortie image incorrect')
   home(0)
   openTool(0, 'Organiser les pages')
   $('#pick').addFiles([f])
