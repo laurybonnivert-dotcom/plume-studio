@@ -637,3 +637,98 @@ export async function checkFieldTransfer({ pdf, read }) {
     'PASS formulaires modifiables après fusion, organisation et extraction, copies indépendantes',
   )
 }
+
+export async function checkSheetForms({ pdf, read, render }) {
+  const source = await PDFDocument.create()
+  const form = source.getForm()
+  for (let n = 0; n < 4; n++) {
+    const page = source.addPage([340, 480])
+    page.setRotation(degrees(90 * n))
+    page.setCropBox(20, 40, 300, 400)
+    const text = form.createTextField('Client ' + n)
+    text.addToPage(page, {
+      x: 60,
+      y: 205,
+      width: 170,
+      height: 35,
+      borderWidth: 0,
+    })
+    text.setText('Bonjour Plume')
+    const box = form.createCheckBox('Accord ' + n)
+    box.addToPage(page, { x: 80, y: 125, width: 35, height: 35 })
+    box.check()
+  }
+  const file = new File([await source.save()], 'champs seuls.pdf')
+  for (const count of [2, 4, 9]) {
+    const [data] = await pdf(10, [file], [String(count)])
+    const edited = await PDFDocument.load(data)
+    const fields = edited.getForm()
+    assert(fields.getFields().length === 8, 'champs perdus sur la planche')
+    const doc = await read(new Blob([data]))
+    try {
+      assert(doc.numPages === Math.ceil(4 / count), 'nombre de planches')
+      const cols = count === 2 ? 2 : Math.sqrt(count)
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p)
+        const view = page.getViewport({ scale: 1 })
+        const canvas = await render(doc, p, 2)
+        const pixels = canvas
+          .getContext('2d')
+          .getImageData(0, 0, canvas.width, canvas.height).data
+        const widgets = (await page.getAnnotations()).filter(
+          (a) => a.subtype === 'Widget',
+        )
+        assert(
+          widgets.length === Math.min(count, 4 - (p - 1) * count) * 2,
+          'liaison entre feuille et champs',
+        )
+        for (const widget of widgets) {
+          const id = Number(widget.fieldName.split(' ')[1])
+          const [x0, y0, x1, y1] = view.convertToViewportRectangle(widget.rect)
+          const x = Math.min(x0, x1),
+            y = Math.min(y0, y1)
+          const w = Math.abs(x0 - x1),
+            h = Math.abs(y0 - y1)
+          const cw = view.width / cols,
+            ch = (view.height * cols) / count
+          assert(
+            Math.floor(x / cw) === id % cols &&
+              Math.floor(y / ch) === Math.floor((id % count) / cols),
+            'mauvaise cellule',
+          )
+          let ink = 0
+          for (let j = Math.ceil(2 * y) + 3; j < 2 * (y + h) - 3; j++)
+            for (let i = Math.ceil(2 * x) + 3; i < 2 * (x + w) - 3; i++)
+              if (pixels[(j * canvas.width + i) * 4] < 170) ink++
+          assert(
+            ink > 3,
+            'apparence invisible ' + widget.fieldName + ' / ' + count,
+          )
+          if (widget.fieldName.startsWith('Client')) {
+            assert(
+              widget.fieldValue === 'Bonjour Plume' && w > h === (id % 2 === 0),
+              'contenu ou orientation',
+            )
+          } else
+            assert(
+              fields.getCheckBox(widget.fieldName).isChecked(),
+              'case décochée',
+            )
+        }
+      }
+    } finally {
+      await doc.loadingTask.destroy()
+    }
+    fields.getTextField('Client 1').setText('Modifié')
+    fields.getCheckBox('Accord 2').uncheck()
+    const result = (await PDFDocument.load(await edited.save())).getForm()
+    assert(
+      result.getTextField('Client 1').getText() === 'Modifié' &&
+        !result.getCheckBox('Accord 2').isChecked(),
+      'planche non modifiable',
+    )
+  }
+  console.log(
+    'PASS formulaires visibles et modifiables sur les planches de 2, 4 et 9 pages, quatre rotations',
+  )
+}

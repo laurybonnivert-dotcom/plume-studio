@@ -14,7 +14,7 @@ import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF, standardText } from './pdf-export'
 import { resizePage } from './pdf-format'
-import { preserveDocument, pageTransfer } from './pdf-pages'
+import { preserveDocument, pageTransfer, placeWidget } from './pdf-pages'
 import {
   checkPDF,
   fixture,
@@ -22,6 +22,7 @@ import {
   checkLayout,
   checkDocumentCopy,
   checkFieldTransfer,
+  checkSheetForms,
 } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
@@ -1181,6 +1182,7 @@ function layout(page) {
   const [a, b, c, d, e, f] = matrix
   return {
     angle,
+    matrix,
     left,
     bottom,
     width: angle % 180 ? top - bottom : right - left,
@@ -1475,24 +1477,23 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const count = +a,
       cols = count === 2 ? 2 : Math.sqrt(count),
       [w, h] = count === 2 ? [842, 595] : [595, 842]
+    const transfer = pageTransfer(src, d)
     let sheet
     for (const k of ids) {
       await tick(k, n)
       if (k % count === 0) sheet = d.addPage([w, h])
-      if (!pages[k].node.Contents()) continue
       const pg = layout(pages[k]),
         cw = w / cols,
         ch = (h * cols) / count,
         r = Math.min(cw / pg.width, ch / pg.height)
-      sheet.drawPage(await pg.embed(d), {
-        x: (k % cols) * cw + (cw - pg.width * r) / 2,
-        y:
-          h -
-          (1 + Math.floor((k % count) / cols)) * ch +
-          (ch - pg.height * r) / 2,
-        xScale: r,
-        yScale: r,
-      })
+      const x = (k % cols) * cw + (cw - pg.width * r) / 2
+      const y =
+        h - (1 + Math.floor((k % count) / cols)) * ch + (ch - pg.height * r) / 2
+      if (pages[k].node.Contents())
+        sheet.drawPage(await pg.embed(d), { x, y, xScale: r, yScale: r })
+      transfer.widgets(pages[k], sheet, (widget) =>
+        placeWidget(widget, pg, x, y, r),
+      )
     }
     return save(d)
   }
@@ -1628,6 +1629,7 @@ window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkSheetForms({ pdf, read, render })
   await checkFieldTransfer({ pdf, read })
   await checkDocumentCopy({ pdf, read })
   await checkLayout({ pdf, read, render })

@@ -1,5 +1,7 @@
 import {
   PDFName,
+  PDFString,
+  PDFStream,
   PDFObjectCopier,
   PDFPage,
   PDFDict,
@@ -126,4 +128,76 @@ export function pageTransfer(src, target) {
     widgets(page, result)
   }
   return { append, widgets }
+}
+
+// A sheet has no page rotation. Apply the source page's rotation both to
+// the rectangle and to each appearance (including on/off states).
+export function placeWidget(widget, view, x, y, scale) {
+  const ctx = widget.context
+  const box = widget.lookup(key('Rect'))?.asRectangle()
+  if (!box) throw Error('Champ sans position dans le formulaire.')
+  const [a, b, c, d, e, f] = view.matrix
+  const map = (u, v) => [a * u + c * v + e, b * u + d * v + f]
+  const [u, v] = map(box.x, box.y)
+  const [p, q] = map(box.x + box.width, box.y + box.height)
+  const left = Math.max(0, Math.min(u, p)),
+    right = Math.min(view.width, Math.max(u, p))
+  const bottom = Math.max(0, Math.min(v, q)),
+    top = Math.min(view.height, Math.max(v, q))
+  if (left >= right || bottom >= top) {
+    // Do not expose a field located entirely outside the source crop.
+    const flags = widget.lookup(key('F'))?.asNumber() || 0
+    widget.set(key('F'), ctx.obj(flags | 2))
+    return
+  }
+  widget.set(
+    key('Rect'),
+    ctx.obj([
+      x + left * scale,
+      y + bottom * scale,
+      x + right * scale,
+      y + top * scale,
+    ]),
+  )
+  // Keep fixed text sizes proportional when the viewer enters edit mode.
+  const da =
+    widget.lookup(key('DA')) || widget.lookup(key('Parent'))?.lookup(key('DA'))
+  if (da?.decodeText) {
+    const value = da
+      .decodeText()
+      .replace(
+        /(\d+(?:\.\d+)?)\s+Tf\b/g,
+        (_, size) => Number((+size * scale).toFixed(3)) + ' Tf',
+      )
+    widget.set(key('DA'), PDFString.of(value))
+  }
+  if (!view.angle) return
+  const style = widget.lookup(key('MK'))?.clone() || ctx.obj({})
+  const rotation = style.lookup(key('R'))?.asNumber() || 0
+  style.set(key('R'), ctx.obj((rotation - view.angle + 360) % 360))
+  widget.set(key('MK'), style)
+  function rotate(value, depth = 0) {
+    const obj = ctx.lookup(value)
+    if (obj instanceof PDFStream) {
+      const stream = obj.clone(ctx)
+      const matrix = stream.dict.lookup(key('Matrix'))
+      const m = matrix
+        ? matrix.asArray().map((n) => ctx.lookup(n).asNumber())
+        : [1, 0, 0, 1, 0, 0]
+      const rotated = []
+      for (let i = 0; i < 6; i += 2)
+        rotated.push(a * m[i] + c * m[i + 1], b * m[i] + d * m[i + 1])
+      stream.dict.set(key('Matrix'), ctx.obj(rotated))
+      return ctx.register(stream)
+    }
+    if (obj instanceof PDFDict && depth < 2) {
+      const result = ctx.obj({})
+      for (const [name, ref] of obj.entries())
+        result.set(name, rotate(ref, depth + 1))
+      return result
+    }
+    return value
+  }
+  const appearance = widget.get(key('AP'))
+  if (appearance) widget.set(key('AP'), rotate(appearance))
 }
