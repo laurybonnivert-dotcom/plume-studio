@@ -366,7 +366,8 @@ function openTool(i, title, ic, resume = false) {
     version = 0,
     timer,
     selected = 0
-  let orderReady,
+  let pdfPage,
+    orderReady,
     dirty = false,
     saveTimer,
     restoring = false
@@ -374,7 +375,7 @@ function openTool(i, title, ic, resume = false) {
     clearTimeout(saveTimer)
     if (!dirty || restoring || !pick.isConnected) return
     try {
-      const ok = storeDraft(draftKey, files, inputs, saved, selected)
+      const ok = storeDraft(draftKey, files, inputs, saved, selected, pdfPage)
       saveLabel.textContent = ok
         ? '✓ Brouillon enregistré sur cet appareil'
         : 'Brouillon en mémoire pour cette session'
@@ -430,6 +431,7 @@ function openTool(i, title, ic, resume = false) {
     }
     if (!restore) {
       saved.length = 0
+      pdfPage = undefined
       change()
     }
     $('#files').replaceChildren()
@@ -484,6 +486,11 @@ function openTool(i, title, ic, resume = false) {
           doc,
           stage,
           objects: saved,
+          initialPage: pdfPage,
+          onPage: (n) => {
+            pdfPage = n
+            change()
+          },
           read,
           render,
           draw,
@@ -714,6 +721,7 @@ function openTool(i, title, ic, resume = false) {
         saved.push(...d.notes)
         files = d.files.slice()
         selected = d.selected || 0
+        pdfPage = d.pdfPage
         saveLabel.textContent = 'Brouillon restauré'
         display(true)
       })

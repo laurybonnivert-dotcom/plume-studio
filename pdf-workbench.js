@@ -215,7 +215,17 @@ function sign(root, insert) {
   dialog.onclose = clear
   return () => dialog.showModal()
 }
-export function workbench({ file, doc, stage, objects, read, render, draw }) {
+export function workbench({
+  file,
+  doc,
+  stage,
+  objects,
+  read,
+  render,
+  draw,
+  initialPage,
+  onPage,
+}) {
   stage.innerHTML = template
   const $ = (sel) => stage.querySelector(sel),
     root = $('.wb'),
@@ -230,7 +240,12 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
     future = [],
     sources = new Map(),
     images = new Map()
-  let num = 1,
+  let num =
+      Number.isInteger(initialPage) &&
+      initialPage >= 1 &&
+      initialPage <= doc.numPages
+        ? initialPage
+        : 1,
     vp,
     base,
     token = 0,
@@ -516,6 +531,7 @@ export function workbench({ file, doc, stage, objects, read, render, draw }) {
       return
     }
     cancelDrag()
+    if (num !== n) onPage(n)
     num = n
     selected = null
     mode = 'select'
