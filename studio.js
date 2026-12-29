@@ -4,9 +4,8 @@ import {
   rgb,
   PDFName,
   PDFHexString,
-  PDFDict,
 } from 'pdf-lib'
-import * as js from 'pdfjs-dist'
+import * as js from 'pdfjs-dist/legacy/build/pdf.mjs'
 import Zip from 'jszip'
 import { createWorker } from 'tesseract.js'
 import { wordPage, writeWord, wordToPdf } from './word'
@@ -14,7 +13,7 @@ import { inspect, picture } from './preview'
 import { arrange, edit } from './editor'
 import { workbench } from './pdf-workbench'
 import { exportPDF } from './pdf-export'
-import { checkPDF, fixture, checkWorkbench } from './pdf-tests'
+import { checkPDF, fixture, checkWorkbench, checkLayout } from './pdf-tests'
 import { workspace } from './workspace'
 import { hasDraft, storeDraft, recover, clearDraft } from './drafts'
 let cleanup = () => {}
@@ -1011,6 +1010,38 @@ function indexes(s, n) {
     )
   })
 }
+// Map the visible crop to an upright sheet. The inverse point mapping
+// lets us place new content on the original page without changing its boxes.
+function layout(page) {
+  const crop = page.getCropBox(),
+    media = page.getMediaBox()
+  const left = Math.max(crop.x, media.x),
+    bottom = Math.max(crop.y, media.y)
+  const right = Math.min(crop.x + crop.width, media.x + media.width),
+    top = Math.min(crop.y + crop.height, media.y + media.height)
+  const angle = ((page.getRotation().angle % 360) + 360) % 360
+  if (right <= left || top <= bottom || angle % 90)
+    throw Error('Cadre ou orientation de page non valide.')
+  const matrix = {
+    0: [1, 0, 0, 1, -left, -bottom],
+    90: [0, -1, 1, 0, -bottom, right],
+    180: [-1, 0, 0, -1, right, top],
+    270: [0, 1, -1, 0, top, -left],
+  }[angle]
+  const [a, b, c, d, e, f] = matrix
+  return {
+    angle,
+    left,
+    bottom,
+    width: angle % 180 ? top - bottom : right - left,
+    height: angle % 180 ? right - left : top - bottom,
+    point: (u, v) => ({
+      x: a * (u - e) + b * (v - f),
+      y: c * (u - e) + d * (v - f),
+    }),
+    embed: (doc) => doc.embedPage(page, { left, bottom, right, top }, matrix),
+  }
+}
 async function pdf(i, fs, [a, b, c, t, u], saved = []) {
   if (i === 30) return exportPDF(fs[0], saved, { read, render, tick })
   const d = await PDF.create(),
@@ -1268,11 +1299,11 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
       await tick(k, n)
       if (k % count === 0) sheet = d.addPage([w, h])
       if (!pages[k].node.Contents()) continue
-      const pg = await d.embedPage(pages[k]),
+      const pg = layout(pages[k]),
         cw = w / cols,
         ch = (h * cols) / count,
         r = Math.min(cw / pg.width, ch / pg.height)
-      sheet.drawPage(pg, {
+      sheet.drawPage(await pg.embed(d), {
         x: (k % cols) * cw + (cw - pg.width * r) / 2,
         y:
           h -
@@ -1365,11 +1396,17 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     const other = await PDF.load(await fs[1].arrayBuffer())
     for (const k of ids) {
       const pg = pages[k]
-      if (!other.getPage(k % other.getPageCount()).node.Contents()) continue
-      pg.drawPage(
-        await src.embedPage(other.getPage(k % other.getPageCount())),
-        { ...pg.getSize(), opacity: 0.55 },
-      )
+      const overlay = other.getPage(k % other.getPageCount())
+      if (!overlay.node.Contents()) continue
+      const base = layout(pg),
+        layer = layout(overlay)
+      pg.drawPage(await layer.embed(src), {
+        ...base.point(0, 0),
+        rotate: degrees(base.angle),
+        xScale: base.width / layer.width,
+        yScale: base.height / layer.height,
+        opacity: 0.55,
+      })
     }
   }
   if (i === 18) {
@@ -1377,29 +1414,40 @@ async function pdf(i, fs, [a, b, c, t, u], saved = []) {
     src.setAuthor(b)
     src.setSubject(c)
   }
-  for (const [k, pg] of pages.entries()) {
-    const { width: w, height: h } = pg.getSize()
-    if (i === 13)
-      pg.drawText(a, {
-        x: w * 0.15,
-        y: h * 0.32,
-        rotate: degrees(35),
-        size: Math.min(56, w / Math.max(a.length, 1)),
-        opacity: 0.22,
-      })
-    if (i === 14)
-      pg.drawText(String(check(a, 99999, 0) + k), { x: w / 2, y: 18, size: 11 })
-    if (i === 17) {
-      const m = check(a, Math.min(w, h) / 2 - 1)
-      pg.setCropBox(m, m, w - 2 * m, h - 2 * m)
+  if ([13, 14, 17].includes(i))
+    for (const [k, pg] of pages.entries()) {
+      const view = layout(pg),
+        { width: w, height: h, angle } = view
+      if (i === 13)
+        pg.drawText(a, {
+          ...view.point(w * 0.15, h * 0.32),
+          rotate: degrees(angle + 35),
+          size: Math.min(56, w / Math.max(a.length, 1)),
+          opacity: 0.22,
+        })
+      if (i === 14)
+        pg.drawText(String(check(a, 99999, 0) + k), {
+          ...view.point(w / 2, Math.min(18, h / 4)),
+          rotate: degrees(angle),
+          size: 11,
+        })
+      if (i === 17) {
+        const m = check(a, Math.min(w, h) / 2 - 1)
+        pg.setCropBox(
+          view.left + m,
+          view.bottom + m,
+          (angle % 180 ? h : w) - 2 * m,
+          (angle % 180 ? w : h) - 2 * m,
+        )
+      }
     }
-  }
   return save(src)
 }
 window.workbenchCheck = checkWorkbench
 window.workbenchSample = async () =>
   new Uint8Array(await (await fixture()).arrayBuffer())
 window.selftest = async () => {
+  await checkLayout({ pdf, read, render })
   await checkPDF({ read, render, tick })
   const cv = canvas(650, 150),
     x = cv.getContext('2d')

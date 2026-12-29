@@ -17,7 +17,7 @@ unzip -qo win.zip -d win
 chmod +x darwin-arm64
 cp darwin-arm64 app/ffmpeg
 cp node_modules/@embedpdf/pdfium/dist/pdfium.wasm app/
-cp node_modules/pdfjs-dist/build/pdf.worker.min.mjs app/
+cp node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs app/
 cp -R node_modules/pdfjs-dist/{standard_fonts,wasm,cmaps} app/
 cp node_modules/tesseract.js/dist/worker.min.js node_modules/tesseract.js-core/*-lstm.wasm.js node_modules/@tesseract.js-data/{fra,eng}/4.0.0_best_int/*.gz app/
 cp node_modules/@fontsource/inter/files/inter-latin-{400,700}-normal.woff2 app/
